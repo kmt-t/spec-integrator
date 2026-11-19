@@ -173,7 +173,7 @@ spec-integrator risk --config spec-integrator.yaml
 # Use Jev only when explicitly requested
 spec-integrator risk --backend jev
 ```
-The project default backend and model are defined in `spec-integrator.yaml` and documented in the [configuration specification](docs/specification.md). `--backend jev` uses Jev (`typesafe/jev-1.13`) through OpenRouter.
+The project default backend and model are defined in `spec-integrator.yaml` and documented in the [configuration specification](docs/specification.md). `--backend jev` uses Jev (`microsoft/microsoft-decision-1.1`) through OpenRouter.
 
 System One request bodies are limited to 64 KiB. The endpoint must be reachable from the environment running this command; `localhost` refers to that environment. Confirm the Ollama listen address and container network before configuring the endpoint. To change the model context length, create an Ollama model with `PARAMETER num_ctx` in a Modelfile, then set `model` and `context_window_tokens` to match it.
 
@@ -284,7 +284,7 @@ llm_judge:
     jev:
       api_key_env: "OPENROUTER_API_KEY"
       endpoint: "https://openrouter.ai/api/alpha/decisions"
-      model: "typesafe/jev-1.13"
+      model: "microsoft/microsoft-decision-1.1"
     nimble:
       endpoint: "http://localhost:11434/v1/systemone"
       model: "nimble-v3:9b-q4_K_M"

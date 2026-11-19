@@ -13,7 +13,7 @@ RETRY_SLEEP_SECONDS = 2
 SYSTEM_ONE_BACKENDS = ("jev", "nimble")
 BACKEND_LABELS = {"jev": "Jev", "nimble": "Nimble"}
 BACKEND_DEFAULT_MODELS = {
-    "jev": "typesafe/jev-1.13",
+    "jev": "microsoft/microsoft-decision-1.1",
     "nimble": "nimble-v3:9b-q4_K_M",
 }
 

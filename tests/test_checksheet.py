@@ -14,7 +14,7 @@ def test_checksheet_uses_system_one_decisions_api(monkeypatch):
     config.llm_judge.backends["jev"] = LLMBackendConfig(
         api_key_env="TEST_OPENROUTER_KEY",
         endpoint="https://openrouter.ai/api/alpha/decisions",
-        model="typesafe/jev-1.13",
+        model="microsoft/microsoft-decision-1.1",
     )
     monkeypatch.setenv("TEST_OPENROUTER_KEY", "test-key")
     sheet = Checksheet(
@@ -37,7 +37,7 @@ def test_checksheet_uses_system_one_decisions_api(monkeypatch):
     assert result == response.json.return_value
     assert post.call_args.args == ("https://openrouter.ai/api/alpha/decisions",)
     assert post.call_args.kwargs["json"] == {
-        "model": "typesafe/jev-1.13",
+        "model": "microsoft/microsoft-decision-1.1",
         "state": sheet.state,
         "questions": sheet.questions,
     }
