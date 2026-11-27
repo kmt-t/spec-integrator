@@ -1,2 +1,2 @@
 Compare the supplied DEFINITION SECTION with its paired REFERENCE SECTION.
-Flag a concrete conflict in assumptions, values, register or buffer assignments, call signatures, state names, ordering guarantees, preconditions, or invariants. Require explicit evidence on both sides. Do not infer mismatches with sections outside this pair.
+Flag a concrete conflict in assumptions, values, register or buffer assignments, call signatures, state names, ordering guarantees, preconditions, or invariants, including cases where one side retains obsolete assumptions, deprecated terminology, or removed layouts or mechanisms that contradict the current side. Require explicit evidence on both sides. Do not infer mismatches with sections outside this pair.
