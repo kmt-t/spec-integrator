@@ -27,7 +27,7 @@ class BaseJudge:
         )
 
     def _submit_checksheet(
-        self, sheet: Checksheet, model: str | None = None, backend: str = "jev"
+        self, sheet: Checksheet, model: str | None = None, backend: str = "cloud"
     ) -> dict:
         return submit_checksheet(self.config, sheet, model, backend)
 

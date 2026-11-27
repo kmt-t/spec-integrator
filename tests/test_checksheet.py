@@ -11,10 +11,10 @@ from spec_integrator.models import ParsedDocument, ParsedSection
 
 def test_checksheet_uses_system_one_decisions_api(monkeypatch):
     config = Config()
-    config.llm_judge.backends["jev"] = LLMBackendConfig(
+    config.llm_judge.backends["cloud"] = LLMBackendConfig(
         api_key_env="TEST_OPENROUTER_KEY",
         endpoint="https://openrouter.ai/api/alpha/decisions",
-        model="microsoft/microsoft-decision-1.1",
+        model="perplexity/pplx-decider-v1.3:free",
     )
     monkeypatch.setenv("TEST_OPENROUTER_KEY", "test-key")
     sheet = Checksheet(
@@ -37,7 +37,7 @@ def test_checksheet_uses_system_one_decisions_api(monkeypatch):
     assert result == response.json.return_value
     assert post.call_args.args == ("https://openrouter.ai/api/alpha/decisions",)
     assert post.call_args.kwargs["json"] == {
-        "model": "microsoft/microsoft-decision-1.1",
+        "model": "perplexity/pplx-decider-v1.3:free",
         "state": sheet.state,
         "questions": sheet.questions,
     }
@@ -46,7 +46,7 @@ def test_checksheet_uses_system_one_decisions_api(monkeypatch):
 
 def test_nimble_uses_host_system_one_without_api_key():
     config = Config()
-    config.llm_judge.backends["nimble"] = LLMBackendConfig(
+    config.llm_judge.backends["local"] = LLMBackendConfig(
         endpoint="http://localhost:11434/v1/systemone",
         model="nimble-v3:9b-q4_K_M",
         requires_api_key=False,
@@ -68,7 +68,7 @@ def test_nimble_uses_host_system_one_without_api_key():
     }
 
     with patch("spec_integrator.judge.llm_backend.requests.post", return_value=response) as post:
-        result = submit_checksheet(config, sheet, backend="nimble")
+        result = submit_checksheet(config, sheet, backend="local")
 
     assert result == response.json.return_value
     assert post.call_args.args == ("http://localhost:11434/v1/systemone",)
@@ -183,7 +183,7 @@ def test_review_maps_checksheet_decision_to_failure():
     }
 
     with patch("spec_integrator.judge.checksheet.call_system_one", return_value=answer) as call:
-        result = UnifiedReviewEngine(config).review_single_document(doc, backend="jev")
+        result = UnifiedReviewEngine(config).review_single_document(doc, backend="cloud")
 
     assert result.status == "FAIL"
     assert result.evaluations[0].classification == "confirmed_violation"
@@ -231,7 +231,7 @@ def test_review_low_confidence_confirmation_is_warning_not_failure():
     }
 
     with patch("spec_integrator.judge.checksheet.call_system_one", return_value=answer):
-        result = UnifiedReviewEngine(config).review_single_document(doc, backend="jev")
+        result = UnifiedReviewEngine(config).review_single_document(doc, backend="cloud")
 
     assert result.status == "WARN"
     assert result.evaluations[0].classification == "confirmed_violation"
@@ -240,7 +240,7 @@ def test_review_low_confidence_confirmation_is_warning_not_failure():
 
 def test_nimble_review_labels_backend_score():
     config = Config()
-    config.llm_judge.backends["nimble"] = LLMBackendConfig(
+    config.llm_judge.backends["local"] = LLMBackendConfig(
         endpoint="http://localhost:11434/v1/systemone",
         model="nimble-v3:9b-q4_K_M",
         requires_api_key=False,
@@ -277,18 +277,18 @@ def test_nimble_review_labels_backend_score():
     }
 
     with patch("spec_integrator.judge.checksheet.call_system_one", return_value=answer) as call:
-        result = UnifiedReviewEngine(config).review_single_document(doc, backend="nimble")
+        result = UnifiedReviewEngine(config).review_single_document(doc, backend="local")
 
     assert result.status == "WARN"
-    assert "Nimble classified" in result.issues[0]["description"]
+    assert "Local classified" in result.issues[0]["description"]
     assert "backend score 82%" in result.issues[0]["description"]
-    assert "Jev" not in result.issues[0]["description"]
-    assert call.call_args.args[4] == "nimble"
+    assert "Cloud" not in result.issues[0]["description"]
+    assert call.call_args.args[4] == "local"
 
 
 def test_nimble_review_evidence_budget_fits_configured_context_window():
     config = Config()
-    config.llm_judge.backends["nimble"] = LLMBackendConfig(
+    config.llm_judge.backends["local"] = LLMBackendConfig(
         endpoint="http://localhost:11434/v1/systemone",
         model="nimble-v3:9b-q4_K_M",
         requires_api_key=False,
@@ -296,24 +296,24 @@ def test_nimble_review_evidence_budget_fits_configured_context_window():
     )
     reviewer = UnifiedReviewEngine(config)
 
-    assert reviewer._section_content_budget("nimble", 1) == 3000
-    assert reviewer._section_content_budget("nimble", 2) == 1500
-    assert reviewer._section_content_budget("jev", 1) is None
-    assert reviewer._checks_per_request("nimble", 5) == 2
-    assert reviewer._checks_per_request("jev", 5) == 5
+    assert reviewer._section_content_budget("local", 1) == 3000
+    assert reviewer._section_content_budget("local", 2) == 1500
+    assert reviewer._section_content_budget("cloud", 1) is None
+    assert reviewer._checks_per_request("local", 5) == 2
+    assert reviewer._checks_per_request("cloud", 5) == 5
     limited = reviewer._budgeted("evidence " * 1000, 3000)
     assert len(limited) > 3000
     assert "[TRUNCATED:" in limited
 
     config.llm_judge.section_char_budget = 0
-    config.llm_judge.backends["nimble"].context_window_tokens = 16384
-    assert reviewer._section_content_budget("nimble", 1) == 6000
-    assert reviewer._checks_per_request("nimble", 5) == 5
+    config.llm_judge.backends["local"].context_window_tokens = 16384
+    assert reviewer._section_content_budget("local", 1) == 6000
+    assert reviewer._checks_per_request("local", 5) == 5
 
 
 def test_nimble_review_splits_checks_into_context_bounded_requests():
     config = Config()
-    config.llm_judge.backends["nimble"] = LLMBackendConfig(
+    config.llm_judge.backends["local"] = LLMBackendConfig(
         endpoint="http://localhost:11434/v1/systemone",
         model="nimble-v3:9b-q4_K_M",
         requires_api_key=False,
@@ -350,7 +350,7 @@ def test_nimble_review_splits_checks_into_context_bounded_requests():
     ]
 
     with patch.object(reviewer, "_submit_checksheet", side_effect=responses) as submit:
-        result = reviewer.review_single_document(document, backend="nimble")
+        result = reviewer.review_single_document(document, backend="local")
 
     assert result.status == "PASS"
     assert len(result.evaluations) == 5

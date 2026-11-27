@@ -22,7 +22,7 @@ def submit_checksheet(
     config: Config,
     sheet: Checksheet,
     model: str | None = None,
-    backend: str = "jev",
+    backend: str = "cloud",
 ) -> dict:
     """Submit one checksheet through the configured System One endpoint."""
     return call_system_one(config, sheet.state, sheet.questions, model, backend)

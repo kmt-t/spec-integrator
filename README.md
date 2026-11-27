@@ -82,7 +82,7 @@ The command accepts a series prefix such as `TEST-INT`, `GOTCHA-JITR`, `BENCHMAR
 
 - **Risk assessment and verification obligations (`risk`):** Scores design risk for requirement and design keywords. Keywords above the configured threshold require `{VERIFY_LLM}`. Results are stored in SQLite.
 - **Terminology consistency (`llm-word`):** Combines TF-IDF terms, embedding similarity, and contextual judgments to find terminology drift and likely typos.
-- **System One checklist audits (`llm-single-review`, `llm-keyword-review`):** Review document sections or keyword definition/reference pairs with typed questions and evidence. Jev returns API confidence; Nimble returns a backend-specific score. The score is not calibrated as a probability that a verdict is correct. Neither backend produces explanatory text or citations.
+- **System One checklist audits (`llm-single-review`, `llm-keyword-review`):** Review document sections or keyword definition/reference pairs with typed questions and evidence. Cloud returns API confidence; Local returns a backend-specific score. The score is not calibrated as a probability that a verdict is correct. Neither backend produces explanatory text or citations.
 - **SQLite audit cache (`DocAuditDB`):** Stores document structure, hash-based incremental checks, risk results, classifications, and backend-specific scores.
 - **CI and GitHub Actions:** Produces a single Markdown report with rule revisions, summary tables, findings, traceability, risk assessments, and recorded LLM results.
 
@@ -170,16 +170,16 @@ spec-integrator graph -f json -o graph.json
 # Results are cached and included in the Risk Assessment Detail section of check-doc reports
 spec-integrator risk --config spec-integrator.yaml
 
-# Use Jev only when explicitly requested
-spec-integrator risk --backend jev
+# Use Cloud only when explicitly requested
+spec-integrator risk --backend cloud
 ```
-The project default backend and model are defined in `spec-integrator.yaml` and documented in the [configuration specification](docs/specification.md). `--backend jev` uses Jev (`microsoft/microsoft-decision-1.1`) through OpenRouter.
+The project default backend and model are defined in `spec-integrator.yaml` and documented in the [configuration specification](docs/specification.md). `--backend cloud` uses Cloud (`perplexity/pplx-decider-v1.3:free`) through OpenRouter.
 
 System One request bodies are limited to 64 KiB. The endpoint must be reachable from the environment running this command; `localhost` refers to that environment. Confirm the Ollama listen address and container network before configuring the endpoint. To change the model context length, create an Ollama model with `PARAMETER num_ctx` in a Modelfile, then set `model` and `context_window_tokens` to match it.
 
 Risk assessment samples up to four definition and four reference sections. Each section is limited to the smaller of `500 characters × (context_window_tokens / 8,192)` and `llm_judge.section_char_budget`. The default maximum is 4,000 characters per section. Content may be shortened further to fit the request; omitted ranges are recorded in the assessment summary.
 
-Embeddings use the `ollama` Python package (`ollama>=0.4.0`) with `ollama.Client(host=endpoint).embed(model=model, input=batch)`. The client batches inputs, retries failed requests three times, and verifies that each response contains one vector per input. The default embedding model remains `qwen3-embedding`; configure its endpoint with `embeddings.endpoint`. Set `OPENROUTER_API_KEY` only when using Jev. Run an LLM audit only when explicitly requested by the user.
+Embeddings use the `ollama` Python package (`ollama>=0.4.0`) with `ollama.Client(host=endpoint).embed(model=model, input=batch)`. The client batches inputs, retries failed requests three times, and verifies that each response contains one vector per input. The default embedding model remains `qwen3-embedding`; configure its endpoint with `embeddings.endpoint`. Set `OPENROUTER_API_KEY` only when using Cloud. Run an LLM audit only when explicitly requested by the user.
 
 ### 8. Check terminology consistency (`llm-word`)
 
@@ -197,17 +197,17 @@ spec-integrator llm-word
 # Audit one document or section
 spec-integrator llm-single-review --file docs/components/tier1_core/os_scheduler.md
 
-# Use local Nimble for one document
-spec-integrator llm-single-review --file docs/components/tier1_core/os_scheduler.md --backend nimble
+# Use local Local for one document
+spec-integrator llm-single-review --file docs/components/tier1_core/os_scheduler.md --backend local
 
 # Audit a high-risk keyword's definition/reference pair
 spec-integrator llm-keyword-review --keyword SCHED_DISPATCH_TIMEOUT
 
 # Search stored findings without an API call
 spec-integrator llm-findings --min-confidence 0.70
-spec-integrator llm-findings --backend nimble --min-confidence 0.70
+spec-integrator llm-findings --backend local --min-confidence 0.70
 ```
-Document-review checklists classify each criterion and store backend-specific scores. Jev returns API confidence; Nimble returns a backend score that is not calibrated as a probability that a verdict is correct. By default, `llm-findings` searches the current backend; use `--backend` to query another backend. Findings are classified as clear violations, possible violations, known unresolved issues, insufficient context, recommendations, or no issue. Clear violations produce `FAIL` or `WARN` according to configured severity. Possible violations and insufficient context produce `WARN`; unresolved issues and recommendations produce `INFO`.
+Document-review checklists classify each criterion and store backend-specific scores. Cloud returns API confidence; Local returns a backend score that is not calibrated as a probability that a verdict is correct. By default, `llm-findings` searches the current backend; use `--backend` to query another backend. Findings are classified as clear violations, possible violations, known unresolved issues, insufficient context, recommendations, or no issue. Clear violations produce `FAIL` or `WARN` according to configured severity. Possible violations and insufficient context produce `WARN`; unresolved issues and recommendations produce `INFO`.
 
 Keyword audits send each definition section and each traceability reference section as a separate `DEFINITION` or `REFERENCE` item to the selected backend. Re-read the cited sections when evaluating `WARN` or `INFO` findings.
 
@@ -278,14 +278,14 @@ wit_verification:
 
 llm_judge:
   tag: "{VERIFY_LLM}"
-  default_backend: "nimble"
+  default_backend: "local"
   error_score_threshold: 0.70
   backends:
-    jev:
+    cloud:
       api_key_env: "OPENROUTER_API_KEY"
       endpoint: "https://openrouter.ai/api/alpha/decisions"
-      model: "microsoft/microsoft-decision-1.1"
-    nimble:
+      model: "perplexity/pplx-decider-v1.3:free"
+    local:
       endpoint: "http://localhost:11434/v1/systemone"
       model: "nimble-v3:9b-q4_K_M"
       requires_api_key: false

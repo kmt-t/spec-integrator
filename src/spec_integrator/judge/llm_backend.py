@@ -10,11 +10,11 @@ from spec_integrator.config import Config
 
 RETRIES = 3
 RETRY_SLEEP_SECONDS = 2
-SYSTEM_ONE_BACKENDS = ("jev", "nimble")
-BACKEND_LABELS = {"jev": "Jev", "nimble": "Nimble"}
+SYSTEM_ONE_BACKENDS = ("cloud", "local")
+BACKEND_LABELS = {"cloud": "Cloud", "local": "Local"}
 BACKEND_DEFAULT_MODELS = {
-    "jev": "microsoft/microsoft-decision-1.1",
-    "nimble": "nimble-v3:9b-q4_K_M",
+    "cloud": "perplexity/pplx-decider-v1.3:free",
+    "local": "nimble-v3:9b-q4_K_M",
 }
 
 
@@ -67,14 +67,14 @@ def call_system_one(
     state: str | dict,
     questions: dict[str, dict],
     model: str | None = None,
-    backend: str = "jev",
+    backend: str = "cloud",
 ) -> dict:
     """Submit a typed checksheet through a configured System One-compatible backend."""
     if backend not in SYSTEM_ONE_BACKENDS:
         raise ValueError(f"Unsupported System One backend: '{backend}'")
 
     b_config = config.llm_judge.backends.get(backend)
-    if b_config is None and backend != "jev":
+    if b_config is None and backend != "cloud":
         raise ValueError(f"System One backend '{backend}' is not configured.")
 
     api_key_env = (
@@ -90,7 +90,7 @@ def call_system_one(
     selected_model = model or (
         b_config.model if (b_config and b_config.model) else BACKEND_DEFAULT_MODELS[backend]
     )
-    default_endpoint = "https://openrouter.ai/api/alpha/decisions" if backend == "jev" else ""
+    default_endpoint = "https://openrouter.ai/api/alpha/decisions" if backend == "cloud" else ""
     endpoint = b_config.endpoint if (b_config and b_config.endpoint) else default_endpoint
     if not endpoint:
         raise ValueError(f"System One endpoint is not configured for '{backend}'.")

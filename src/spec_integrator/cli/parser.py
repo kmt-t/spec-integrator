@@ -18,7 +18,7 @@ from spec_integrator.document.commands import (
 )
 from spec_integrator.source.commands import cmd_check_src, cmd_format_src
 
-CHECKSHEET_BACKENDS = ("jev", "nimble", "mock")
+CHECKSHEET_BACKENDS = ("cloud", "local", "mock")
 
 
 def _add_config_arg(parser: argparse.ArgumentParser) -> None:

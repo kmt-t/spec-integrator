@@ -199,7 +199,7 @@ class LLMCheckRule:
 @dataclass
 class LLMJudgeConfig:
     tag: str = "{VERIFY_LLM}"
-    default_backend: str = "nimble"
+    default_backend: str = "local"
     backends: dict[str, LLMBackendConfig] = field(default_factory=dict)
     section_char_budget: int = 8000
     error_score_threshold: float = 0.70

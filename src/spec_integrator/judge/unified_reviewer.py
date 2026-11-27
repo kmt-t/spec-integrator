@@ -381,11 +381,11 @@ class UnifiedReviewEngine(BaseJudge):
         return "\n".join(lines)
 
     def _section_content_budget(self, backend: str, section_count: int) -> int | None:
-        """Bound Nimble evidence to its configured context window."""
-        if backend != "nimble":
+        """Bound Local evidence to its configured context window."""
+        if backend != "local":
             return None
         assert section_count > 0
-        backend_config = self.config.llm_judge.backends.get("nimble")
+        backend_config = self.config.llm_judge.backends.get("local")
         context_window_tokens = (
             backend_config.context_window_tokens
             if backend_config and backend_config.context_window_tokens is not None
@@ -445,7 +445,7 @@ class UnifiedReviewEngine(BaseJudge):
         model: str | None,
         checks: list[LLMCheckRule],
     ) -> JudgeResult:
-        """Split Nimble reviews so each request stays within its prompt window."""
+        """Split Local reviews so each request stays within its prompt window."""
         check_batch_size = self._checks_per_request(backend, len(checks))
         assert check_batch_size > 0
 
@@ -495,11 +495,11 @@ class UnifiedReviewEngine(BaseJudge):
         )
 
     def _checks_per_request(self, backend: str, check_count: int) -> int:
-        """Use one full request when Nimble has a larger configured context."""
+        """Use one full request when Local has a larger configured context."""
         assert check_count > 0
-        if backend != "nimble":
+        if backend != "local":
             return check_count
-        backend_config = self.config.llm_judge.backends.get("nimble")
+        backend_config = self.config.llm_judge.backends.get("local")
         context_window_tokens = (
             backend_config.context_window_tokens
             if backend_config and backend_config.context_window_tokens is not None
@@ -521,7 +521,7 @@ class UnifiedReviewEngine(BaseJudge):
     ) -> JudgeResult:
         """Classifies each typed decision review criterion into a review outcome."""
         backend_label = BACKEND_LABELS[backend]
-        metric_label = "backend score" if backend == "nimble" else "confidence"
+        metric_label = "backend score" if backend == "local" else "confidence"
         if not checks:
             return JudgeResult(
                 item_id=item_id,

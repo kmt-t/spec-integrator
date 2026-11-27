@@ -17,21 +17,21 @@ def _setup(tmp_path, body):
     return cfg, doc, db
 
 
-def _write_risk_assessment(db, assessments, doc_hashes=None, backend="jev"):
+def _write_risk_assessment(db, assessments, doc_hashes=None, backend="cloud"):
     db.replace_risk_assessments(assessments, backend)
     if doc_hashes is not None:
         db.set_assessed_doc_hashes("risk_assessment", doc_hashes)
     db.commit()
 
 
-def _write_judge_results(db, results, doc_hashes=None, backend="jev"):
+def _write_judge_results(db, results, doc_hashes=None, backend="cloud"):
     db.replace_judge_results(results, backend)
     if doc_hashes is not None:
         db.set_assessed_doc_hashes("judge", doc_hashes)
     db.commit()
 
 
-def _write_document_judge_results(db, results, doc_hashes=None, backend="jev"):
+def _write_document_judge_results(db, results, doc_hashes=None, backend="cloud"):
     db.replace_document_judge_results(results, backend)
     if doc_hashes is not None:
         db.set_assessed_doc_hashes("document_judge", doc_hashes)
@@ -441,12 +441,12 @@ def test_mock_generated_assessment_is_rejected(tmp_path):
     _write_risk_assessment(db, [], doc_hashes={doc.file_path: doc.content_hash}, backend="mock")
     issues, _ = ObligationGate(cfg).verify([doc], db=db)
     non_independent = next(i for i in issues if i.rule_code == "OBLIG-ASSESSMENT-NOT-INDEPENDENT")
-    assert "spec-integrator risk --backend jev --exhaustive" in non_independent.message
+    assert "spec-integrator risk --backend cloud --exhaustive" in non_independent.message
 
 
 def test_real_backend_assessment_is_accepted(tmp_path):
     cfg, doc, db = _setup(tmp_path, DOC_BODY)
-    _write_risk_assessment(db, [], doc_hashes={doc.file_path: doc.content_hash}, backend="jev")
+    _write_risk_assessment(db, [], doc_hashes={doc.file_path: doc.content_hash}, backend="cloud")
     issues, _ = ObligationGate(cfg).verify([doc], db=db)
     assert [i for i in issues if i.rule_code == "OBLIG-ASSESSMENT-NOT-INDEPENDENT"] == []
 

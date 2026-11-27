@@ -77,7 +77,7 @@ def test_nimble_risk_context_fits_request_limit_and_reports_sampling(
     from spec_integrator.judge.risk_assessor import RiskAssessor
 
     config = Config()
-    config.llm_judge.backends["nimble"] = LLMBackendConfig(
+    config.llm_judge.backends["local"] = LLMBackendConfig(
         endpoint="http://localhost:11434/v1/systemone",
         model="nimble-v3:9b-q4_K_M",
         requires_api_key=False,
@@ -135,7 +135,7 @@ def test_nimble_risk_context_fits_request_limit_and_reports_sampling(
             "referenced_in": reference_ids,
         },
         documents,
-        backend="nimble",
+        backend="local",
     )
 
     sheet = captured["sheet"]
@@ -145,7 +145,7 @@ def test_nimble_risk_context_fits_request_limit_and_reports_sampling(
         "questions": sheet.questions,
     }
     body_size = len(json.dumps(payload, separators=(",", ":")).encode("utf-8"))
-    assert captured["backend"] == "nimble"
+    assert captured["backend"] == "local"
     assert len(sheet.state["definition_sections"]) == 4
     assert len(sheet.state["referencing_sections"]) == 4
     assert body_size <= 56 * 1024

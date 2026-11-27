@@ -43,7 +43,7 @@ class AssessmentIndependenceCheck(GateCheck):
                         f"The risk assessment was produced by the '{backend}' backend, which "
                         "derives each obligation from the tags the document already carries. "
                         "The discharge rate is then true by construction and says nothing about "
-                        "the specification. Re-run 'spec-integrator risk --backend jev --exhaustive'."
+                        "the specification. Re-run 'spec-integrator risk --backend cloud --exhaustive'."
                     ),
                 )
             )

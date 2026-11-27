@@ -31,7 +31,7 @@ def cmd_llm_findings(args):
     db.close()
 
     backend_label = BACKEND_LABELS.get(backend, backend)
-    confidence_metric = "backend score" if backend == "nimble" else "confidence"
+    confidence_metric = "backend score" if backend == "local" else "confidence"
     score_percent = f"{args.min_confidence:.0%}"
     print(
         f"LLM review evaluations for {backend_label} with {confidence_metric} >= "

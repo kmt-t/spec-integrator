@@ -64,13 +64,13 @@ formal_verification:
 
 llm_judge:
   tag: "{VERIFY_LLM}"
-  default_backend: "nimble"
+  default_backend: "local"
   backends:
-    jev:
+    cloud:
       api_key_env: "OPENROUTER_API_KEY"
       endpoint: "https://openrouter.ai/api/alpha/decisions"
-      model: "microsoft/microsoft-decision-1.1"
-    nimble:
+      model: "perplexity/pplx-decider-v1.3:free"
+    local:
       endpoint: "http://localhost:11434/v1/systemone"
       model: "nimble-v3:9b-q4_K_M"
       requires_api_key: false

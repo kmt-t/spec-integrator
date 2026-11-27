@@ -103,7 +103,7 @@ class RiskAssessor(BaseJudge):
                 backend_label = BACKEND_LABELS[backend]
                 questions = self._risk_questions()
                 context_note = ""
-                if backend == "nimble":
+                if backend == "local":
                     state, context_note = self._fit_nimble_risk_context(
                         keyword=keyword,
                         model=model,
@@ -225,7 +225,7 @@ class RiskAssessor(BaseJudge):
         questions: dict[str, dict],
     ) -> tuple[dict, str]:
         """Fits a sampled, configured-length risk context under Ollama's 64 KiB limit."""
-        backend_config = self.config.llm_judge.backends.get("nimble")
+        backend_config = self.config.llm_judge.backends.get("local")
         selected_model = model or (
             backend_config.model
             if backend_config and backend_config.model
@@ -240,7 +240,7 @@ class RiskAssessor(BaseJudge):
             else NIMBLE_DEFAULT_CONTEXT_TOKENS
         )
         if context_window_tokens < 1:
-            raise ValueError("Nimble context_window_tokens must be positive")
+            raise ValueError("Local context_window_tokens must be positive")
         context_section_budget = (
             NIMBLE_RISK_SECTION_CHAR_BUDGET
             * context_window_tokens
@@ -270,7 +270,7 @@ class RiskAssessor(BaseJudge):
             context_note = ""
             if omitted_sections or section_truncated:
                 context_note = (
-                    f"Context was limited to fit Nimble's {context_window_tokens:,}-token context "
+                    f"Context was limited to fit Local's {context_window_tokens:,}-token context "
                     "and Ollama's "
                     "64 KiB request body: included "
                     f"{len(definition_sections)} of {len(definition_ids)} definition sections and "
@@ -292,7 +292,7 @@ class RiskAssessor(BaseJudge):
             section_char_limit = max(1, section_char_limit - 100)
 
         raise ValueError(
-            "Risk-assessment checksheet cannot be reduced below Nimble's request limit."
+            "Risk-assessment checksheet cannot be reduced below Local's request limit."
         )
 
 

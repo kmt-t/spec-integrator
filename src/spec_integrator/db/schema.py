@@ -277,7 +277,7 @@ class DatabaseSchema:
                     preferred_term TEXT,
                     reason TEXT,
                     judged_at TEXT,
-                    backend TEXT NOT NULL DEFAULT 'jev',
+                    backend TEXT NOT NULL DEFAULT 'cloud',
                     UNIQUE(term_a, term_b, file_a, file_b, backend)
                 )
             """)
@@ -318,7 +318,7 @@ class DatabaseSchema:
         if "backend" not in columns:
             with self.conn:
                 self.conn.execute(
-                    f"ALTER TABLE {table} ADD COLUMN backend TEXT NOT NULL DEFAULT 'jev'"
+                    f"ALTER TABLE {table} ADD COLUMN backend TEXT NOT NULL DEFAULT 'cloud'"
                 )
 
         unique_column_sets: set[frozenset[str]] = set()
@@ -350,7 +350,7 @@ class DatabaseSchema:
                     preferred_term TEXT,
                     reason TEXT,
                     judged_at TEXT,
-                    backend TEXT NOT NULL DEFAULT 'jev',
+                    backend TEXT NOT NULL DEFAULT 'cloud',
                     UNIQUE(term_a, term_b, file_a, file_b, backend)
                 )
             """)
@@ -359,7 +359,7 @@ class DatabaseSchema:
                     (id, term_a, term_b, file_a, file_b, line_a, line_b, is_variance,
                      confidence, preferred_term, reason, judged_at, backend)
                 SELECT id, term_a, term_b, file_a, file_b, line_a, line_b, is_variance,
-                       confidence, preferred_term, reason, judged_at, COALESCE(backend, 'jev')
+                       confidence, preferred_term, reason, judged_at, COALESCE(backend, 'cloud')
                 FROM {table}
             """)
             self.conn.execute(f"DROP TABLE {table}")

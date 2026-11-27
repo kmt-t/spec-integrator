@@ -55,7 +55,7 @@ def test_judge_evaluations_can_be_filtered_by_backend():
         item_id="doc.md#section",
         item_label="doc.md#section",
         status="WARN",
-        summary="Jev test judgment",
+        summary="Cloud test judgment",
         evaluations=[
             JudgeEvaluation(
                 check_id="clarity",
@@ -71,7 +71,7 @@ def test_judge_evaluations_can_be_filtered_by_backend():
         item_id="doc.md#section",
         item_label="doc.md#section",
         status="WARN",
-        summary="Nimble test judgment",
+        summary="Local test judgment",
         evaluations=[
             JudgeEvaluation(
                 check_id="clarity",
@@ -83,13 +83,13 @@ def test_judge_evaluations_can_be_filtered_by_backend():
         ],
         covered_files=["doc.md"],
     )
-    db.save_judge_evaluations("llm-single-review", [jev_result], backend="jev")
-    db.save_judge_evaluations("llm-single-review", [nimble_result], backend="nimble")
+    db.save_judge_evaluations("llm-single-review", [jev_result], backend="cloud")
+    db.save_judge_evaluations("llm-single-review", [nimble_result], backend="local")
 
-    rows = db.get_judge_evaluations(backend="nimble")
+    rows = db.get_judge_evaluations(backend="local")
 
     assert len(rows) == 1
-    assert rows[0]["backend"] == "nimble"
+    assert rows[0]["backend"] == "local"
     assert rows[0]["confidence"] == 0.81
     db.close()
 
@@ -106,8 +106,8 @@ def test_term_variance_lookups_are_scoped_to_backend():
         is_variance=True,
         confidence=0.8,
         preferred_term="scheduler",
-        reason="Jev result",
-        backend="jev",
+        reason="Cloud result",
+        backend="cloud",
     )
     db.insert_term_variance_judgment(
         term_a="scheduler",
@@ -119,16 +119,16 @@ def test_term_variance_lookups_are_scoped_to_backend():
         is_variance=True,
         confidence=0.9,
         preferred_term="dispatcher",
-        reason="Nimble result",
-        backend="nimble",
+        reason="Local result",
+        backend="local",
     )
 
-    assert db.is_similarity_judged("scheduler", "dispatcher", backend="jev")
-    assert db.is_similarity_judged("scheduler", "dispatcher", backend="nimble")
-    assert [row["backend"] for row in db.get_high_confidence_variances(backend="nimble")] == [
-        "nimble"
+    assert db.is_similarity_judged("scheduler", "dispatcher", backend="cloud")
+    assert db.is_similarity_judged("scheduler", "dispatcher", backend="local")
+    assert [row["backend"] for row in db.get_high_confidence_variances(backend="local")] == [
+        "local"
     ]
-    assert [row["backend"] for row in db.get_high_confidence_variances(backend="jev")] == ["jev"]
+    assert [row["backend"] for row in db.get_high_confidence_variances(backend="cloud")] == ["cloud"]
     db.close()
 
 
@@ -222,15 +222,15 @@ def test_legacy_term_variance_rows_migrate_without_losing_backend_history(tmp_pa
             (term_a, term_b, file_a, file_b, line_a, line_b, is_variance,
              confidence, preferred_term, reason, judged_at, backend)
         VALUES ('scheduler', 'dispatcher', 'a.md', 'b.md', 1, 2, 1,
-                0.8, 'scheduler', 'legacy Jev row', '2026-01-01T00:00:00+00:00', 'jev')
+                0.8, 'scheduler', 'legacy Cloud row', '2026-01-01T00:00:00+00:00', 'cloud')
         """
     )
     legacy.commit()
     legacy.close()
 
     db = DocAuditDB(db_path)
-    assert db.is_similarity_judged("scheduler", "dispatcher", backend="jev")
-    assert not db.is_similarity_judged("scheduler", "dispatcher", backend="nimble")
+    assert db.is_similarity_judged("scheduler", "dispatcher", backend="cloud")
+    assert not db.is_similarity_judged("scheduler", "dispatcher", backend="local")
     db.insert_term_variance_judgment(
         term_a="scheduler",
         term_b="dispatcher",
@@ -241,13 +241,13 @@ def test_legacy_term_variance_rows_migrate_without_losing_backend_history(tmp_pa
         is_variance=False,
         confidence=0.6,
         preferred_term="scheduler",
-        reason="Nimble row",
-        backend="nimble",
+        reason="Local row",
+        backend="local",
     )
-    assert db.is_similarity_judged("scheduler", "dispatcher", backend="jev")
-    assert db.is_similarity_judged("scheduler", "dispatcher", backend="nimble")
+    assert db.is_similarity_judged("scheduler", "dispatcher", backend="cloud")
+    assert db.is_similarity_judged("scheduler", "dispatcher", backend="local")
     assert {row["backend"] for row in db.get_all_term_variance_judgments()} == {
-        "jev",
-        "nimble",
+        "cloud",
+        "local",
     }
     db.close()
