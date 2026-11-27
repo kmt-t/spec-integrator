@@ -24,8 +24,8 @@ def test_config_checks_loaded_from_project_yaml():
     assert "readability_structure" in ids
     readability = next(rule for rule in rules if rule.id == "readability_structure")
     readability_prompt = readability.get_prompt_text(config.config_dir)
-    assert "preserves every stated requirement" in readability_prompt
-    assert "current design rationale" in readability_prompt
+    assert "current contract" in readability_prompt
+    assert "present design rationale" in readability_prompt
 
 
 def test_effective_checks_filtering(tmp_path: Path):

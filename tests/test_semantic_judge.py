@@ -88,5 +88,5 @@ def test_judge_prompt_includes_redundancy_and_layered_criteria():
     rule = next((r for r in config.llm_judge.checks if r.id == "redundancy_and_duplication"), None)
     assert rule is not None
     prompt_text = rule.get_prompt_text(config.config_dir)
-    assert "same level of detail" in prompt_text
+    assert "repeated concrete contracts" in prompt_text
     assert "another viewpoint" in prompt_text
