@@ -14,7 +14,7 @@ def test_project_complexity_settings_have_one_threshold_and_all_baselines() -> N
     assert complexity.threshold == 15
     assert complexity.nloc_threshold == 100
     assert set(complexity.targets) == {"cpp", "python_pysim"}
-    assert len(complexity.allowlist) >= 19
+    assert len(complexity.allowlist) == 0
     assert all(
         entry.ccn > complexity.threshold
         or (
