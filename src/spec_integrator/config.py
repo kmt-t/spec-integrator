@@ -364,6 +364,7 @@ class SourceGroupConfig:
 
     description: str = ""
     include_dirs: list[str] = field(default_factory=list)
+    exclude_paths: list[str] = field(default_factory=list)
     extensions: list[str] = field(default_factory=list)
     patterns: list[str] = field(default_factory=list)
     formatters: list[str] = field(default_factory=list)
@@ -403,6 +404,7 @@ class ComplexityAllowlistEntry:
     function: str = ""
     line: int = 0
     ccn: int = 0
+    nloc: int | None = None
     plan_req: str = ""
 
     def __post_init__(self) -> None:
@@ -418,6 +420,8 @@ class ComplexityAllowlistEntry:
             raise ValueError("complexity allowlist line must be a positive integer")
         if type(self.ccn) is not int or self.ccn < 1:
             raise ValueError("complexity allowlist ccn must be a positive integer")
+        if self.nloc is not None and (type(self.nloc) is not int or self.nloc < 1):
+            raise ValueError("complexity allowlist nloc must be a positive integer")
         if Path(self.file).is_absolute() or ".." in Path(self.file).parts:
             raise ValueError("complexity allowlist file must be project-relative")
         if not re.fullmatch(r"REQ-[0-9]{3}", self.plan_req):
@@ -429,12 +433,19 @@ class ComplexityConfig:
     """Threshold, source scopes, and single-source ratchet entries for lizard."""
 
     threshold: int | None = None
+    nloc_threshold: int | None = None
     targets: dict[str, ComplexityTargetConfig] = field(default_factory=dict)
     allowlist: list[ComplexityAllowlistEntry] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         if self.threshold is not None and (type(self.threshold) is not int or self.threshold < 1):
             raise ValueError("source_verification.complexity.threshold must be a positive integer")
+        if self.nloc_threshold is not None and (
+            type(self.nloc_threshold) is not int or self.nloc_threshold < 1
+        ):
+            raise ValueError(
+                "source_verification.complexity.nloc_threshold must be a positive integer"
+            )
         identities = [
             (entry.group, entry.file, entry.function, entry.line) for entry in self.allowlist
         ]
@@ -637,6 +648,7 @@ class Config:
         ]
         complexity_config = ComplexityConfig(
             threshold=complexity_raw.get("threshold"),
+            nloc_threshold=complexity_raw.get("nloc_threshold"),
             targets=parsed_complexity_targets,
             allowlist=parsed_complexity_allowlist,
         )

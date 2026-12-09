@@ -94,6 +94,7 @@ class SourceExecution:
         complexity = self.config.source_verification.complexity
         target = complexity.targets.get(group_name)
         threshold = complexity.threshold
+        nloc_threshold = complexity.nloc_threshold
         if threshold is None:
             return [
                 SourceIssue(
@@ -144,6 +145,8 @@ class SourceExecution:
                 key = (relative_path, function.name, function.start_line)
                 allowance = allowances.get(key)
                 ccn = function.cyclomatic_complexity
+                nloc = function.nloc
+                nloc_over = nloc_threshold is not None and nloc > nloc_threshold
                 if allowance is not None:
                     seen_allowances.add(key)
                     if ccn > allowance.ccn:
@@ -161,7 +164,27 @@ class SourceExecution:
                                 group=group_name,
                             )
                         )
-                    elif ccn <= threshold:
+                    elif nloc_over and (allowance.nloc is None or nloc > allowance.nloc):
+                        baseline = (
+                            f"allowlisted baseline {allowance.nloc}"
+                            if allowance.nloc is not None
+                            else f"limit {nloc_threshold}"
+                        )
+                        issues.append(
+                            SourceIssue(
+                                file_path=relative_path,
+                                line=function.start_line,
+                                rule="SRC-COMPLEXITY-RATCHET",
+                                severity="ERROR",
+                                message=(
+                                    f"Function '{function.name}' has NLOC {nloc}, above its "
+                                    f"{baseline} (limit {nloc_threshold}; "
+                                    f"{function.length} lines)."
+                                ),
+                                group=group_name,
+                            )
+                        )
+                    elif ccn <= threshold and not nloc_over:
                         issues.append(
                             SourceIssue(
                                 file_path=relative_path,
@@ -169,14 +192,20 @@ class SourceExecution:
                                 rule="SRC-COMPLEXITY-ALLOWLIST-STALE",
                                 severity="WARNING",
                                 message=(
-                                    f"Function '{function.name}' is now at CCN {ccn} "
-                                    f"(limit {threshold}; {function.length} lines); "
+                                    f"Function '{function.name}' is now at CCN {ccn} / "
+                                    f"NLOC {nloc} (limit {threshold} / {nloc_threshold}; "
+                                    f"{function.length} lines); "
                                     "remove it from the complexity allowlist."
                                 ),
                                 group=group_name,
                             )
                         )
-                elif ccn > threshold:
+                elif ccn > threshold or nloc_over:
+                    reasons: list[str] = []
+                    if ccn > threshold:
+                        reasons.append(f"CCN {ccn}; limit {threshold}")
+                    if nloc_over:
+                        reasons.append(f"NLOC {nloc}; limit {nloc_threshold}")
                     issues.append(
                         SourceIssue(
                             file_path=relative_path,
@@ -184,8 +213,8 @@ class SourceExecution:
                             rule="SRC-COMPLEXITY",
                             severity="ERROR",
                             message=(
-                                f"Function '{function.name}' has CCN {ccn}; limit "
-                                f"{threshold} ({function.length} lines, reference only)."
+                                f"Function '{function.name}' has {', '.join(reasons)} "
+                                f"({function.length} lines, reference only)."
                             ),
                             group=group_name,
                         )

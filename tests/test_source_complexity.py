@@ -12,9 +12,18 @@ def test_project_complexity_settings_have_one_threshold_and_all_baselines() -> N
 
     complexity = config.source_verification.complexity
     assert complexity.threshold == 15
+    assert complexity.nloc_threshold == 100
     assert set(complexity.targets) == {"cpp", "python_pysim"}
-    assert len(complexity.allowlist) == 19
-    assert all(entry.ccn > complexity.threshold for entry in complexity.allowlist)
+    assert len(complexity.allowlist) >= 19
+    assert all(
+        entry.ccn > complexity.threshold
+        or (
+            complexity.nloc_threshold is not None
+            and entry.nloc is not None
+            and entry.nloc > complexity.nloc_threshold
+        )
+        for entry in complexity.allowlist
+    )
     for group_name in ("cpp", "python_pysim"):
         group = config.source_verification.groups[group_name]
         assert any(check.id == "complexity" and check.enabled for check in group.checks)

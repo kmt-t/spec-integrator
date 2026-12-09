@@ -40,7 +40,15 @@ class SourceDiscovery:
         if not group_config:
             return []
 
+        resolved_root = self.root_dir.resolve()
+
         def matches(path: Path) -> bool:
+            if group_config.exclude_paths and path.is_relative_to(resolved_root):
+                relative = path.relative_to(resolved_root).as_posix()
+                if any(
+                    fnmatch.fnmatch(relative, pattern) for pattern in group_config.exclude_paths
+                ):
+                    return False
             extension = path.suffix.lower()
             extensions_match = not group_config.extensions or extension in [
                 item.lower() for item in group_config.extensions
