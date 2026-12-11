@@ -22,8 +22,17 @@ class FormalModelMissingCheck(GateCheck):
         tag = cfg.tag
 
         # 全モデルファイルの BACKS インデックスを作成
-        all_model_files = sorted(ctx.docs_root.glob(f"**/{model_dir_name}/*.py"))
-        all_model_files = [m for m in all_model_files if not m.name.startswith("_")]
+        all_model_files: list[Path] = list(ctx.docs_root.glob(f"**/{model_dir_name}/*.py"))
+        for model_dir in cfg.model_dirs:
+            resolved_dir = ctx.config.resolve_path(model_dir)
+            if resolved_dir.is_dir():
+                all_model_files.extend(resolved_dir.glob("*.py"))
+        seen_paths: dict[Path, Path] = {}
+        for mf in all_model_files:
+            if not mf.name.startswith("_"):
+                seen_paths[mf.resolve()] = mf
+        all_model_files = sorted(seen_paths.values(), key=lambda p: p.as_posix())
+
         doc_to_backing: dict[str, list[Path]] = {}
         for mf in all_model_files:
             try:
@@ -34,7 +43,8 @@ class FormalModelMissingCheck(GateCheck):
                 if backs_match:
                     items = re.findall(r"['\"]([^'\"]+)['\"]", backs_match.group(1))
                     for b in items:
-                        doc_to_backing.setdefault(b, []).append(mf)
+                        norm_b = b[len("docs/") :] if b.startswith("docs/") else b
+                        doc_to_backing.setdefault(norm_b, []).append(mf)
             except Exception:
                 pass
 
@@ -43,6 +53,18 @@ class FormalModelMissingCheck(GateCheck):
                 continue
             if doc.file_path in doc_to_backing:
                 continue
+            ev_formal = doc.evidence.get("formal")
+            if ev_formal:
+                for cand in (
+                    doc.full_path.parent / ev_formal,
+                    ctx.docs_root / ev_formal,
+                    ctx.config.config_dir / ev_formal,
+                ):
+                    if cand.is_file():
+                        ev_formal = None
+                        break
+                if ev_formal is None:
+                    continue
             cur = doc.full_path.parent
             found = False
             while cur and cur != ctx.docs_root.parent and cur != ctx.docs_root:

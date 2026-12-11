@@ -121,16 +121,26 @@ class FormalGate:
         # formal dir -> documents demanding verification from it
         dir_claimants: dict[str, list[ParsedDocument]] = {}
         tagged_docs = [d for d in documents if formal_tag in d.all_tags]
-        # Pre-scan all formal model scripts across the repository to build BACKS index
-        all_model_files = sorted(docs_root.glob(f"**/{model_dir_name}/*.py"))
-        all_model_files = [m for m in all_model_files if not m.name.startswith("_")]
+        # Pre-scan all formal model scripts across docs_root and configured model_dirs
+        all_model_files: list[Path] = list(docs_root.glob(f"**/{model_dir_name}/*.py"))
+        for model_dir in fv.model_dirs:
+            resolved_dir = self.config.resolve_path(model_dir)
+            if resolved_dir.is_dir():
+                all_model_files.extend(resolved_dir.glob("*.py"))
+        seen_paths: dict[Path, Path] = {}
+        for mf in all_model_files:
+            if not mf.name.startswith("_"):
+                seen_paths[mf.resolve()] = mf
+        all_model_files = sorted(seen_paths.values(), key=lambda p: p.as_posix())
+
         doc_to_backing_models: dict[str, list[Path]] = {}
         for mf in all_model_files:
             try:
                 mod, _ = self._load_module(mf)
                 backs = self._load_backs(mod)
                 for b in backs:
-                    doc_to_backing_models.setdefault(b, []).append(mf)
+                    norm_b = b[len("docs/") :] if b.startswith("docs/") else b
+                    doc_to_backing_models.setdefault(norm_b, []).append(mf)
             except Exception:
                 pass
         for doc in tagged_docs:
@@ -138,6 +148,11 @@ class FormalGate:
                 for mf in doc_to_backing_models[doc.file_path]:
                     dir_claimants.setdefault(str(mf.parent), []).append(doc)
             else:
+                ev_formal = doc.evidence.get("formal")
+                ev_resolved = self._resolve_evidence_model(ev_formal, doc, docs_root)
+                if ev_resolved is not None:
+                    dir_claimants.setdefault(str(ev_resolved.parent), []).append(doc)
+                    continue
                 cur = doc.full_path.parent
                 resolved_formal_dir = doc.full_path.parent / model_dir_name
                 while cur and cur != docs_root.parent and cur != docs_root:
@@ -155,17 +170,21 @@ class FormalGate:
             if doc.file_path in doc_to_backing_models:
                 model_files = doc_to_backing_models[doc.file_path]
             else:
-                cur = doc.full_path.parent
-                doc.full_path.parent / model_dir_name
-                while cur and cur != docs_root.parent and cur != docs_root:
-                    cand_dir = cur / model_dir_name
-                    if cand_dir.exists():
-                        files = sorted(cand_dir.glob("*.py"))
-                        files = [m for m in files if not m.name.startswith("_")]
-                        if files:
-                            model_files = files
-                            break
-                    cur = cur.parent
+                ev_formal = doc.evidence.get("formal")
+                ev_resolved = self._resolve_evidence_model(ev_formal, doc, docs_root)
+                if ev_resolved is not None:
+                    model_files = [ev_resolved]
+                else:
+                    cur = doc.full_path.parent
+                    while cur and cur != docs_root.parent and cur != docs_root:
+                        cand_dir = cur / model_dir_name
+                        if cand_dir.exists():
+                            files = sorted(cand_dir.glob("*.py"))
+                            files = [m for m in files if not m.name.startswith("_")]
+                            if files:
+                                model_files = files
+                                break
+                        cur = cur.parent
 
             if not model_files:
                 rel_dir = self._rel(doc.full_path.parent / model_dir_name, docs_root)
@@ -798,9 +817,24 @@ class FormalGate:
                 )
         return issues
 
-    @staticmethod
-    def _rel(path: Path, docs_root: Path) -> str:
-        try:
-            return path.relative_to(docs_root).as_posix()
-        except ValueError:
-            return path.as_posix()
+    def _resolve_evidence_model(
+        self, ev_formal: str | None, doc: ParsedDocument, docs_root: Path
+    ) -> Path | None:
+        if not ev_formal:
+            return None
+        for cand in (
+            doc.full_path.parent / ev_formal,
+            docs_root / ev_formal,
+            self.config.config_dir / ev_formal,
+        ):
+            if cand.is_file():
+                return cand
+        return None
+
+    def _rel(self, path: Path, docs_root: Path) -> str:
+        for base in (docs_root, self.config.config_dir):
+            try:
+                return path.relative_to(base).as_posix()
+            except ValueError:
+                continue
+        return path.as_posix()

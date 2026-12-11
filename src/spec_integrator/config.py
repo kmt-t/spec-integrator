@@ -78,6 +78,7 @@ class KeywordRule:
 @dataclass
 class FormalVerificationConfig:
     model_dir_name: str = "formal"
+    model_dirs: list[str] = field(default_factory=list)
     tag: str = "{VERIFY_FORMAL}"
     timeout_seconds: int = 30
     require_contract: bool = True  # model must expose build_model() + properties()
