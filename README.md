@@ -82,8 +82,8 @@ The command accepts a series prefix such as `TEST-INT`, `GOTCHA-JITR`, `BENCHMAR
 
 - **Risk assessment and verification obligations (`risk`):** Scores design risk for requirement and design keywords. Keywords above the configured threshold require `{VERIFY_LLM}`. Results are stored in SQLite.
 - **Terminology consistency (`llm-word`):** Combines TF-IDF terms, embedding similarity, and contextual judgments to find terminology drift and likely typos.
-- **System One checklist audits (`llm-single-review`, `llm-keyword-review`):** Review document sections or keyword definition/reference pairs with typed questions and evidence. Cloud returns API confidence; Local returns a backend-specific score. The score is not calibrated as a probability that a verdict is correct. Neither backend produces explanatory text or citations.
-- **SQLite audit cache (`DocAuditDB`):** Stores document structure, hash-based incremental checks, risk results, classifications, and backend-specific scores.
+- **Checklist & structured audits (`llm-single-review`, `llm-keyword-review`):** Review document sections or keyword definition/reference pairs with typed questions and evidence via either `system_one` (`cloud`, `local`) or OpenAI-compatible chat (`openai_chat`, e.g. a local `strata` server running `Strata/Qwen4-35B-A3B`). `system_one` backends store an empty `reason` (`""`) and produce no citations, whereas `openai_chat` backends return and persist a `reason` string for each decision. Cloud and chat backends report returned confidence; Local returns a backend-specific score that is not calibrated as a probability that a verdict is correct.
+- **SQLite audit cache (`DocAuditDB`):** Stores document structure, hash-based incremental checks, risk results, classifications, `reason` values, and backend-specific scores.
 - **CI and GitHub Actions:** Produces a single Markdown report with rule revisions, summary tables, findings, traceability, risk assessments, and recorded LLM results.
 
 ---
@@ -207,13 +207,13 @@ spec-integrator llm-keyword-review --keyword SCHED_DISPATCH_TIMEOUT
 spec-integrator llm-findings --min-confidence 0.70
 spec-integrator llm-findings --backend local --min-confidence 0.70
 ```
-Document-review checklists classify each criterion and store backend-specific scores. Cloud returns API confidence; Local returns a backend score that is not calibrated as a probability that a verdict is correct. By default, `llm-findings` searches the current backend; use `--backend` to query another backend. Findings are classified as clear violations, possible violations, known unresolved issues, insufficient context, recommendations, or no issue. Clear violations produce `FAIL` or `WARN` according to configured severity. Possible violations and insufficient context produce `WARN`; unresolved issues and recommendations produce `INFO`.
+Document-review checklists classify each criterion and store `reason` and backend-specific scores. `system_one` backends (`cloud`, `local`) leave `reason` empty (`""`), while `openai_chat` backends (such as `strata`) require and persist a `reason` rationale per criterion/score. Cloud returns API confidence; Local returns a backend score that is not calibrated as a probability that a verdict is correct. By default, `llm-findings` searches the current backend; use `--backend` to query another backend. Findings are classified as clear violations, possible violations, known unresolved issues, insufficient context, recommendations, or no issue. Clear violations produce `FAIL` or `WARN` according to configured severity. Possible violations and insufficient context produce `WARN`; unresolved issues and recommendations produce `INFO`.
 
 Keyword audits send each definition section and each traceability reference section as a separate `DEFINITION` or `REFERENCE` item to the selected backend. Re-read the cited sections when evaluating `WARN` or `INFO` findings.
 
 The root `spec-integrator.yaml` is authoritative for audit IDs, target modes, and severity. Individual audit instructions live in `prompts/checks/`. Risk, terminology, and document reviews are sent as checklists with evidence and typed questions. `--dry-run` prints the checklist that would be sent.
 
-Per-criterion classifications and scores are stored in the SQLite `judge_evaluations` table. `llm-findings --min-confidence 0.70` searches `confirmed_violation` and `possible_violation` findings for the default backend. Use `--backend` to select a score type, `--all-outcomes` to include other outcomes, and `--run-type` to filter by audit command.
+Per-criterion classifications, `reason`, and scores are stored in the SQLite `judge_evaluations` table. `llm-findings --min-confidence 0.70` searches `confirmed_violation` and `possible_violation` findings for the default backend. Use `--backend` to select a backend (for example `--backend strata`), `--all-outcomes` to include other outcomes, and `--run-type` to filter by audit command.
 
 ---
 
@@ -286,10 +286,21 @@ llm_judge:
       endpoint: "https://openrouter.ai/api/alpha/decisions"
       model: "perplexity/pplx-decider-v1.3:free"
     local:
+      protocol: "system_one"
       endpoint: "http://localhost:11434/v1/systemone"
       model: "nimble-v3:9b-q4_K_M"
       requires_api_key: false
       context_window_tokens: 32768
+    strata:
+      protocol: "openai_chat"
+      endpoint: "http://127.0.0.1:8080/v1/chat/completions"
+      model: "Strata/Qwen4-35B-A3B"
+      requires_api_key: false
+      context_window_tokens: 131072
+      timeout_seconds: 180
+      extra_body:
+        chat_template_kwargs:
+          enable_thinking: false
 
 embeddings:
   endpoint: "http://localhost:11434"

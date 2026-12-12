@@ -114,8 +114,7 @@ def _add_risk_subparser(subparsers) -> None:
     _add_config_arg(p)
     p.add_argument(
         "--backend",
-        choices=CHECKSHEET_BACKENDS,
-        help="Risk assessor backend",
+        help="Risk assessor backend (configured backend name or mock)",
     )
     p.add_argument("--model", help="LLM model name override")
     p.add_argument(
@@ -147,8 +146,7 @@ def _add_llm_word_subparser(subparsers) -> None:
     _add_config_arg(p)
     p.add_argument(
         "--backend",
-        choices=CHECKSHEET_BACKENDS,
-        help="LLM backend",
+        help="LLM backend (configured backend name or mock)",
     )
     p.add_argument("--model", help="LLM model name override")
     p.add_argument("--embedding-model", help="Embedding model name override")
@@ -215,8 +213,7 @@ def _add_llm_single_review_subparser(subparsers) -> None:
     )
     p.add_argument(
         "--backend",
-        choices=CHECKSHEET_BACKENDS,
-        help="LLM backend override",
+        help="LLM backend override (configured backend name or mock)",
     )
     p.add_argument("--model", help="LLM model name override")
     p.set_defaults(func=cmd_llm_single_review)
@@ -253,8 +250,7 @@ def _add_llm_keyword_review_subparser(subparsers) -> None:
     )
     p.add_argument(
         "--backend",
-        choices=CHECKSHEET_BACKENDS,
-        help="LLM backend override",
+        help="LLM backend override (configured backend name or mock)",
     )
     p.add_argument("--model", help="LLM model name override")
     p.set_defaults(func=cmd_llm_keyword_review)
@@ -303,8 +299,7 @@ def _add_llm_judge_subparser(subparsers) -> None:
     )
     p.add_argument(
         "--backend",
-        choices=CHECKSHEET_BACKENDS,
-        help="LLM backend override",
+        help="LLM backend override (configured backend name or mock)",
     )
     p.add_argument("--model", help="LLM model name override")
     p.set_defaults(func=cmd_llm_judge)
@@ -324,7 +319,6 @@ def _add_llm_findings_subparser(subparsers) -> None:
     )
     p.add_argument(
         "--backend",
-        choices=CHECKSHEET_BACKENDS,
         help="Filter by backend (defaults to the configured LLM backend)",
     )
     p.add_argument(

@@ -27,6 +27,7 @@ class DocAuditDB(DatabaseSchema, DatabaseWrites, DatabaseQueries):
         self.conn.execute("PRAGMA synchronous = OFF")
         self.conn.execute("PRAGMA journal_mode = MEMORY")
         self.create_tables()
+        self._migrate_reason_columns()
         self._migrate_term_variance_backend_key()
 
     def _now(self) -> str:

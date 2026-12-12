@@ -4,7 +4,7 @@ import json
 from typing import TYPE_CHECKING
 
 from spec_integrator.judge.checksheet import Checksheet, submit_checksheet
-from spec_integrator.judge.llm_backend import BACKEND_LABELS, SYSTEM_ONE_BACKENDS
+from spec_integrator.judge.llm_backend import get_backend_label, get_backend_protocol
 from spec_integrator.models import VerificationIssue
 
 if TYPE_CHECKING:
@@ -27,8 +27,7 @@ class TermVarianceJudge:
     ) -> int:
         """Evaluates high-similarity pairs with LLM context check and records variance judgments."""
         used_backend = backend or self.config.llm_judge.default_backend
-        if used_backend not in (*SYSTEM_ONE_BACKENDS, "mock"):
-            raise ValueError(f"Unsupported checksheet backend: '{used_backend}'")
+        protocol = get_backend_protocol(self.config, used_backend)
         similarities = db.get_term_similarities()
 
         unjudged_pairs = [
@@ -66,8 +65,8 @@ class TermVarianceJudge:
             occ_b = occs_b[0]
 
             try:
-                if used_backend in SYSTEM_ONE_BACKENDS:
-                    backend_label = BACKEND_LABELS[used_backend]
+                if protocol in ("system_one", "openai_chat"):
+                    backend_label = get_backend_label(used_backend)
                     metric_label = "backend score" if used_backend == "local" else "confidence"
                     sheet = Checksheet(
                         name="term_variance",
@@ -124,11 +123,15 @@ class TermVarianceJudge:
                             f"{backend_label} returned {metric_label} outside the 0-1 range"
                         )
                     preferred_term = term_b if decision == "variance_prefer_b" else term_a
-                    reason = (
-                        f"{backend_label} selected '{decision}' with {confidence:.0%} "
-                        f"{metric_label}; "
-                        "the decision model does not return a text rationale."
-                    )
+                    if protocol == "openai_chat":
+                        raw_reason = answer.get("reason")
+                        if not isinstance(raw_reason, str) or not raw_reason.strip():
+                            raise ValueError(
+                                f"{backend_label} response did not provide a non-empty 'reason'"
+                            )
+                        reason = raw_reason.strip()
+                    else:
+                        reason = ""
                 else:
                     is_variance = True
                     confidence = 0.95
@@ -174,12 +177,13 @@ class TermVarianceJudge:
 
         for r in rows:
             conf_pct = int(r["confidence"] * 100)
-            backend_label = BACKEND_LABELS.get(selected_backend, selected_backend)
+            backend_label = get_backend_label(selected_backend)
             metric_label = "バックエンドスコア" if selected_backend == "local" else "確度"
+            reason_suffix = f"。理由: {r['reason']}" if r["reason"] else ""
             msg = (
                 f"用語表記揺れの可能性 ({backend_label} {metric_label}: {conf_pct}%): "
                 f"'{r['term_a']}' vs '{r['term_b']}' "
-                f"({r['file_b']}:{r['line_b']})。推奨表記: '{r['preferred_term']}'。理由: {r['reason']}"
+                f"({r['file_b']}:{r['line_b']})。推奨表記: '{r['preferred_term']}'{reason_suffix}"
             )
             issues.append(
                 VerificationIssue(

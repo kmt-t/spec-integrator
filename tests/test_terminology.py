@@ -276,3 +276,155 @@ def test_term_variance_issues_use_the_configured_backend_metric():
     assert "Local バックエンドスコア: 86%" in issues[0].message
     assert "scheduler" not in issues[0].message
     db.close()
+
+
+def _seed_term_variance_pair(db: DocAuditDB) -> None:
+    db.replace_term_keywords(
+        [
+            {
+                "term": "コンテキスト切替",
+                "category": "mixed",
+                "df": 1,
+                "total_occurrences": 2,
+                "tf_idf_score": 1.2,
+                "occurrences": [
+                    {
+                        "file_path": "docs/core.md",
+                        "section_id": "sec:core#ctx",
+                        "heading": "コンテキスト処理",
+                        "line_start": 15,
+                        "snippet": "タスクのコンテキスト切替を高速に行う。",
+                    }
+                ],
+            },
+            {
+                "term": "コンテキストスイッチ",
+                "category": "katakana",
+                "df": 1,
+                "total_occurrences": 2,
+                "tf_idf_score": 1.1,
+                "occurrences": [
+                    {
+                        "file_path": "docs/sched.md",
+                        "section_id": "sec:sched#ctx",
+                        "heading": "スケジューラ",
+                        "line_start": 30,
+                        "snippet": "コンテキストスイッチのオーバーヘッドを削減する。",
+                    }
+                ],
+            },
+        ]
+    )
+    db.replace_term_similarities([("コンテキスト切替", "コンテキストスイッチ", 0.92)])
+
+
+def test_term_variance_system_one_stores_empty_reason(monkeypatch):
+    from spec_integrator.config import LLMBackendConfig
+    from spec_integrator.terminology import judge as term_judge
+
+    config = Config()
+    config.llm_judge.backends["local"] = LLMBackendConfig(
+        protocol="system_one",
+        endpoint="http://127.0.0.1:11434/api/chat",
+        model="nimble-v3:9b-q4_K_M",
+        requires_api_key=False,
+    )
+    db = DocAuditDB(":memory:")
+    _seed_term_variance_pair(db)
+
+    monkeypatch.setattr(
+        term_judge,
+        "submit_checksheet",
+        lambda *_args, **_kwargs: {
+            "answers": {
+                "term_decision": {
+                    "choice": "variance_prefer_a",
+                    "confidence": 0.9,
+                }
+            }
+        },
+    )
+
+    judged = TermVarianceJudge(config).judge_similar_pairs(db, backend="local", max_pairs=10)
+    assert judged == 1
+    rows = db.get_all_term_variance_judgments()
+    assert len(rows) == 1
+    assert rows[0]["reason"] == ""
+    issues = TermVarianceJudge(config).generate_verification_issues(db, backend="local")
+    assert len(issues) == 1
+    assert "理由:" not in issues[0].message
+    db.close()
+
+
+def test_term_variance_openai_chat_populates_reason(monkeypatch):
+    from spec_integrator.config import LLMBackendConfig
+    from spec_integrator.terminology import judge as term_judge
+
+    config = Config()
+    config.llm_judge.backends["strata"] = LLMBackendConfig(
+        protocol="openai_chat",
+        endpoint="http://127.0.0.1:8080/v1/chat/completions",
+        model="Strata/Qwen4-35B-A3B",
+        requires_api_key=False,
+    )
+    db = DocAuditDB(":memory:")
+    _seed_term_variance_pair(db)
+
+    monkeypatch.setattr(
+        term_judge,
+        "submit_checksheet",
+        lambda *_args, **_kwargs: {
+            "answers": {
+                "term_decision": {
+                    "choice": "variance_prefer_b",
+                    "confidence": 0.91,
+                    "reason": "同じ概念に対して表記が混在している",
+                }
+            }
+        },
+    )
+
+    judged = TermVarianceJudge(config).judge_similar_pairs(db, backend="strata", max_pairs=10)
+    assert judged == 1
+    rows = db.get_all_term_variance_judgments()
+    assert len(rows) == 1
+    assert rows[0]["preferred_term"] == "コンテキストスイッチ"
+    assert rows[0]["reason"] == "同じ概念に対して表記が混在している"
+    issues = TermVarianceJudge(config).generate_verification_issues(db, backend="strata")
+    assert len(issues) == 1
+    assert "理由: 同じ概念に対して表記が混在している" in issues[0].message
+    db.close()
+
+
+def test_term_variance_openai_chat_rejects_empty_reason(monkeypatch):
+    from spec_integrator.config import LLMBackendConfig
+    from spec_integrator.terminology import judge as term_judge
+
+    config = Config()
+    config.llm_judge.backends["strata"] = LLMBackendConfig(
+        protocol="openai_chat",
+        endpoint="http://127.0.0.1:8080/v1/chat/completions",
+        model="Strata/Qwen4-35B-A3B",
+        requires_api_key=False,
+    )
+    db = DocAuditDB(":memory:")
+    _seed_term_variance_pair(db)
+
+    monkeypatch.setattr(
+        term_judge,
+        "submit_checksheet",
+        lambda *_args, **_kwargs: {
+            "answers": {
+                "term_decision": {
+                    "choice": "variance_prefer_a",
+                    "confidence": 0.91,
+                    "reason": "   ",
+                }
+            }
+        },
+    )
+
+    judged = TermVarianceJudge(config).judge_similar_pairs(db, backend="strata", max_pairs=10)
+    assert judged == 0
+    assert db.get_all_term_variance_judgments() == []
+    db.close()

@@ -316,6 +316,17 @@ def test_cli_subparsers_args():
     assert args_keyword.keyword == "JIT"
     assert args_keyword.dry_run is True
 
+    for argv in (
+        ["risk", "--backend", "strata"],
+        ["llm-word", "--backend", "strata"],
+        ["llm-single-review", "--backend", "strata", "--all"],
+        ["llm-keyword-review", "--backend", "strata", "--keyword", "JIT"],
+        ["llm-judge", "--backend", "strata"],
+        ["llm-findings", "--backend", "strata"],
+    ):
+        parsed = parser.parse_args(argv)
+        assert parsed.backend == "strata"
+
 
 def test_llm_word_report_uses_backend_override_for_stored_variances(monkeypatch, capsys):
     from spec_integrator.config import Config
@@ -323,9 +334,9 @@ def test_llm_word_report_uses_backend_override_for_stored_variances(monkeypatch,
     config = Config()
     config.llm_judge.default_backend = "cloud"
     db = DocAuditDB(":memory:")
-    for backend, term_a, term_b in (
-        ("cloud", "scheduler", "dispatcher"),
-        ("local", "memory manager", "allocator"),
+    for backend, term_a, term_b, reason in (
+        ("cloud", "scheduler", "dispatcher", ""),
+        ("local", "memory manager", "allocator", ""),
     ):
         db.insert_term_variance_judgment(
             term_a=term_a,
@@ -337,7 +348,7 @@ def test_llm_word_report_uses_backend_override_for_stored_variances(monkeypatch,
             is_variance=True,
             confidence=0.86,
             preferred_term=term_a,
-            reason=f"{backend} decision",
+            reason=reason,
             backend=backend,
         )
 
@@ -372,3 +383,108 @@ def test_llm_word_report_uses_backend_override_for_stored_variances(monkeypatch,
     assert "Local backend score" in output
     assert "memory manager" in output
     assert "scheduler" not in output
+    assert "Reason:" not in output
+
+
+def test_llm_findings_prints_reason_column_and_protocol_notice(tmp_path, monkeypatch, capsys):
+    from spec_integrator.application.commands.llm import findings as findings_command
+    from spec_integrator.config import Config, LLMBackendConfig
+    from spec_integrator.models import JudgeEvaluation, JudgeResult
+
+    config = Config()
+    config.db_path = str(tmp_path / "audit.db")
+    config.llm_judge.backends["local"] = LLMBackendConfig(
+        protocol="system_one",
+        endpoint="http://127.0.0.1:11434/api/chat",
+        model="nimble-v3:9b-q4_K_M",
+        requires_api_key=False,
+    )
+    config.llm_judge.backends["strata"] = LLMBackendConfig(
+        protocol="openai_chat",
+        endpoint="http://127.0.0.1:8080/v1/chat/completions",
+        model="Strata/Qwen4-35B-A3B",
+        requires_api_key=False,
+    )
+    db = DocAuditDB(config.get_db_path())
+    db.save_judge_evaluations(
+        "llm-single-review",
+        [
+            JudgeResult(
+                item_id="doc.md#s1",
+                item_label="doc.md#s1",
+                status="WARN",
+                summary="local",
+                evaluations=[
+                    JudgeEvaluation(
+                        check_id="clarity",
+                        classification="possible_violation",
+                        confidence=0.85,
+                        location="doc.md#s1",
+                        severity="WARNING",
+                        reason="",
+                    )
+                ],
+                covered_files=["doc.md"],
+            )
+        ],
+        backend="local",
+    )
+    db.save_judge_evaluations(
+        "llm-single-review",
+        [
+            JudgeResult(
+                item_id="doc.md#s1",
+                item_label="doc.md#s1",
+                status="WARN",
+                summary="strata",
+                evaluations=[
+                    JudgeEvaluation(
+                        check_id="clarity",
+                        classification="possible_violation",
+                        confidence=0.88,
+                        location="doc.md#s1",
+                        severity="WARNING",
+                        reason="Ambiguous boundary condition",
+                    )
+                ],
+                covered_files=["doc.md"],
+            )
+        ],
+        backend="strata",
+    )
+    db.close()
+
+    monkeypatch.setattr(findings_command.Config, "load", lambda _path: config)
+
+    args_local = SimpleNamespace(
+        config="spec-integrator.yaml",
+        backend="local",
+        min_confidence=0.7,
+        classification=[],
+        all_outcomes=False,
+        run_type=None,
+        limit=50,
+    )
+    with pytest.raises(SystemExit) as exc_local:
+        findings_command.cmd_llm_findings(args_local)
+    assert exc_local.value.code == 0
+    out_local = capsys.readouterr().out
+    assert "Typed decision backends do not store rationale" in out_local
+    assert "| reason |" in out_local
+
+    args_strata = SimpleNamespace(
+        config="spec-integrator.yaml",
+        backend="strata",
+        min_confidence=0.7,
+        classification=[],
+        all_outcomes=False,
+        run_type=None,
+        limit=50,
+    )
+    with pytest.raises(SystemExit) as exc_strata:
+        findings_command.cmd_llm_findings(args_strata)
+    assert exc_strata.value.code == 0
+    out_strata = capsys.readouterr().out
+    assert "Typed decision backends do not store rationale" not in out_strata
+    assert "| reason |" in out_strata
+    assert "Ambiguous boundary condition" in out_strata

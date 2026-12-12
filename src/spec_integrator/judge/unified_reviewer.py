@@ -8,9 +8,9 @@ from spec_integrator.graph import KeywordGroup
 from spec_integrator.judge.base import BaseJudge
 from spec_integrator.judge.checksheet import Checksheet
 from spec_integrator.judge.llm_backend import (
-    BACKEND_LABELS,
-    SYSTEM_ONE_BACKENDS,
     LLMBackendError,
+    get_backend_label,
+    get_backend_protocol,
 )
 from spec_integrator.models import JudgeEvaluation, JudgeResult, ParsedDocument, ParsedSection
 
@@ -196,6 +196,7 @@ class UnifiedReviewEngine(BaseJudge):
         evaluations = [
             evaluation for _, result in section_results for evaluation in result.evaluations
         ]
+        reasons = [result.reason for _, result in section_results if result.reason]
         return JudgeResult(
             item_id=doc.file_path,
             item_label=doc.file_path,
@@ -204,6 +205,7 @@ class UnifiedReviewEngine(BaseJudge):
             issues=issues,
             evaluations=evaluations,
             covered_files=[doc.file_path],
+            reason="; ".join(reasons),
         )
 
     def review_keyword_link_pairs(
@@ -420,7 +422,8 @@ class UnifiedReviewEngine(BaseJudge):
         checks: list[LLMCheckRule],
     ) -> JudgeResult:
         """Classify one evidence unit with its checksheet."""
-        if backend == "mock":
+        protocol = get_backend_protocol(self.config, backend)
+        if protocol == "mock":
             return JudgeResult(
                 item_id=item_id,
                 item_label=item_label,
@@ -428,11 +431,10 @@ class UnifiedReviewEngine(BaseJudge):
                 summary=f"Mock evaluation passed for '{item_label}'.",
                 issues=[],
                 covered_files=covered,
+                reason="",
             )
-        if backend not in SYSTEM_ONE_BACKENDS:
-            raise ValueError(f"Unsupported checksheet backend: '{backend}'")
-        return self._run_system_one_review(
-            sheet, item_id, item_label, covered, backend, checks, model
+        return self._run_checksheet_review(
+            sheet, item_id, item_label, covered, backend, checks, model, protocol=protocol
         )
 
     def _run_checksheet_batches(
@@ -480,6 +482,7 @@ class UnifiedReviewEngine(BaseJudge):
         else:
             status = "PASS"
         counts = {value: statuses.count(value) for value in ("PASS", "WARN", "FAIL", "SKIPPED")}
+        reasons = [result.reason for result in results if result.reason]
         return JudgeResult(
             item_id=item_id,
             item_label=item_label,
@@ -492,6 +495,7 @@ class UnifiedReviewEngine(BaseJudge):
             issues=[issue for result in results for issue in result.issues],
             covered_files=covered,
             evaluations=[evaluation for result in results for evaluation in result.evaluations],
+            reason="; ".join(reasons),
         )
 
     def _checks_per_request(self, backend: str, check_count: int) -> int:
@@ -509,7 +513,7 @@ class UnifiedReviewEngine(BaseJudge):
             return check_count
         return min(NIMBLE_CHECKS_PER_REQUEST, check_count)
 
-    def _run_system_one_review(
+    def _run_checksheet_review(
         self,
         sheet: Checksheet,
         item_id: str,
@@ -518,9 +522,10 @@ class UnifiedReviewEngine(BaseJudge):
         backend: str,
         checks: list[LLMCheckRule],
         model: str | None,
+        protocol: str = "system_one",
     ) -> JudgeResult:
         """Classifies each typed decision review criterion into a review outcome."""
-        backend_label = BACKEND_LABELS[backend]
+        backend_label = get_backend_label(backend)
         metric_label = "backend score" if backend == "local" else "confidence"
         if not checks:
             return JudgeResult(
@@ -530,6 +535,7 @@ class UnifiedReviewEngine(BaseJudge):
                 summary=f"No configured checks were available for {backend_label} review.",
                 issues=[],
                 covered_files=covered,
+                reason="",
             )
 
         try:
@@ -559,6 +565,15 @@ class UnifiedReviewEngine(BaseJudge):
                     raise ValueError(
                         f"{backend_label} returned an invalid {metric_label} for '{check.id}'"
                     )
+                if protocol == "openai_chat":
+                    raw_reason = answer.get("reason")
+                    if not isinstance(raw_reason, str) or not raw_reason.strip():
+                        raise ValueError(
+                            f"{backend_label} response did not provide a non-empty 'reason' for '{check.id}'"
+                        )
+                    reason = raw_reason.strip()
+                else:
+                    reason = ""
                 outcome_counts[outcome] += 1
                 decisions.append(f"{check.id}={outcome}({metric_label} {confidence:.0%})")
                 if outcome == "confirmed_violation":
@@ -587,9 +602,21 @@ class UnifiedReviewEngine(BaseJudge):
                         confidence=float(confidence),
                         location=item_label,
                         severity=severity,
+                        reason=reason,
                     )
                 )
                 if outcome != "no_issue":
+                    if protocol == "openai_chat":
+                        description = (
+                            f"{backend_label} classified this criterion as '{outcome}' with "
+                            f"{metric_label} {confidence:.0%}. Reason: {reason}"
+                        )
+                    else:
+                        description = (
+                            f"{backend_label} classified this criterion as '{outcome}' with "
+                            f"{metric_label} {confidence:.0%}. The decision backend returns "
+                            "no rationale or source location; inspect the linked section(s) manually."
+                        )
                     issues.append(
                         {
                             "severity": severity,
@@ -597,11 +624,8 @@ class UnifiedReviewEngine(BaseJudge):
                             "location": item_label,
                             "classification": outcome,
                             "confidence": confidence,
-                            "description": (
-                                f"{backend_label} classified this criterion as '{outcome}' with "
-                                f"{metric_label} {confidence:.0%}. The decision backend returns "
-                                "no rationale or source location; inspect the linked section(s) manually."
-                            ),
+                            "reason": reason,
+                            "description": description,
                         }
                     )
 
@@ -609,11 +633,28 @@ class UnifiedReviewEngine(BaseJudge):
             has_warning = any(issue["severity"] == "WARNING" for issue in issues)
             status = "FAIL" if has_error else ("WARN" if has_warning else "PASS")
             counts = ", ".join(f"{outcome}={count}" for outcome, count in outcome_counts.items())
-            summary = (
-                f"{backend_label} classified {len(checks)} typed review criteria: {counts}. "
-                f"Selections: {', '.join(decisions)}. The decision backend does not generate "
-                "explanations or citations."
-            )
+            if protocol == "openai_chat":
+                flagged_reasons = [
+                    f"[{e.check_id}] {e.reason}"
+                    for e in evaluations
+                    if e.classification != "no_issue" and e.reason
+                ]
+                if not flagged_reasons:
+                    flagged_reasons = [
+                        f"[{e.check_id}] {e.reason}" for e in evaluations if e.reason
+                    ]
+                result_reason = "; ".join(flagged_reasons)
+                summary = (
+                    f"{backend_label} classified {len(checks)} typed review criteria: {counts}. "
+                    f"Selections: {', '.join(decisions)}."
+                )
+            else:
+                result_reason = ""
+                summary = (
+                    f"{backend_label} classified {len(checks)} typed review criteria: {counts}. "
+                    f"Selections: {', '.join(decisions)}. The decision backend does not generate "
+                    "explanations or citations."
+                )
             return JudgeResult(
                 item_id=item_id,
                 item_label=item_label,
@@ -622,6 +663,7 @@ class UnifiedReviewEngine(BaseJudge):
                 issues=issues,
                 evaluations=evaluations,
                 covered_files=covered,
+                reason=result_reason,
             )
         except LLMBackendError:
             raise
@@ -636,10 +678,12 @@ class UnifiedReviewEngine(BaseJudge):
                         "severity": "ERROR",
                         "check_id": "runtime_error",
                         "location": item_label,
+                        "reason": "",
                         "description": f"No usable {backend_label} verdict was returned: {e}",
                     }
                 ],
                 covered_files=covered,
+                reason="",
             )
 
 

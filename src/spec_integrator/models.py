@@ -169,6 +169,7 @@ class JudgeEvaluation:
     confidence: float
     location: str
     severity: str | None = None
+    reason: str = ""
 
 
 @dataclass
@@ -180,6 +181,7 @@ class JudgeResult:
     issues: list[dict] = field(default_factory=list)
     covered_files: list[str] = field(default_factory=list)
     evaluations: list[JudgeEvaluation] = field(default_factory=list)
+    reason: str = ""
 
 
 @dataclass
@@ -211,6 +213,7 @@ class KeywordRiskAssessment:
     line: int = 1
     covered_files: list[str] = field(default_factory=list)
     summary: str = ""
+    reason: str = ""
 
 
 @dataclass
@@ -232,15 +235,15 @@ class RiskAssessmentReport:
             "",
             f"## 1. 高リスクキーワード（{risk_threshold}/5 以上、`{{VERIFY_LLM}}` を要求）",
             "",
-            "| キーワード | 定義ファイル | 複雑度 | リスク | 評価サマリー |",
-            "| :--- | :--- | :---: | :---: | :--- |",
+            "| キーワード | 定義ファイル | 複雑度 | リスク | 評価サマリー | 理由 |",
+            "| :--- | :--- | :---: | :---: | :--- | :--- |",
         ]
         high_risk = [a for a in self.assessments if a.risk_score >= risk_threshold]
         high_risk.sort(key=lambda x: x.risk_score, reverse=True)
         for a in high_risk:
             lines.append(
                 f"| `{{{a.keyword}}}` | `{a.file_path}` | {a.complexity_score}/5 | "
-                f"**{a.risk_score}/5** | {a.summary} |"
+                f"**{a.risk_score}/5** | {a.summary} | {a.reason} |"
             )
 
         lines.extend(
@@ -250,15 +253,15 @@ class RiskAssessmentReport:
                 "",
                 "## 2. 全キーワードの複雑度・リスク評価一覧 (降順)",
                 "",
-                "| キーワード | 定義ファイル | Tier | 複雑度 | リスク | 評価サマリー |",
-                "| :--- | :--- | :---: | :---: | :---: | :--- |",
+                "| キーワード | 定義ファイル | Tier | 複雑度 | リスク | 評価サマリー | 理由 |",
+                "| :--- | :--- | :---: | :---: | :---: | :--- | :--- |",
             ]
         )
         all_sorted = sorted(self.assessments, key=lambda x: x.risk_score, reverse=True)
         for a in all_sorted:
             lines.append(
                 f"| `{{{a.keyword}}}` | `{a.file_path}` | {a.tier} | "
-                f"{a.complexity_score}/5 | {a.risk_score}/5 | {a.summary} |"
+                f"{a.complexity_score}/5 | {a.risk_score}/5 | {a.summary} | {a.reason} |"
             )
         return "\n".join(lines)
 

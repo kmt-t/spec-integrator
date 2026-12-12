@@ -153,3 +153,73 @@ def test_nimble_risk_context_fits_request_limit_and_reports_sampling(
     assert "64 KiB request body" in note
     assert int(note.split("each section is capped at ")[1].split()[0]) <= max_section_chars
     assert "Context was limited" in result.summary
+    assert result.reason == ""
+
+
+def test_risk_assessment_openai_chat_populates_reason(monkeypatch):
+    from spec_integrator.judge.risk_assessor import RiskAssessor
+
+    config = Config()
+    config.llm_judge.backends["strata"] = LLMBackendConfig(
+        protocol="openai_chat",
+        endpoint="http://127.0.0.1:8080/v1/chat/completions",
+        model="Strata/Qwen4-35B-A3B",
+        requires_api_key=False,
+        context_window_tokens=131072,
+    )
+    section = ParsedSection(
+        section_id="sec:docs/a.md#Spec",
+        file_path="docs/a.md",
+        heading="Spec",
+        level=2,
+        line_start=1,
+        line_end=10,
+        body_text="Shared lock state across interrupts.",
+    )
+    doc = ParsedDocument(
+        file_path="docs/a.md",
+        full_path=None,
+        tier=1,
+        component="a",
+        content=section.body_text,
+        content_hash="h1",
+        sections=[section],
+    )
+
+    def fake_submit(self, sheet, model, backend):
+        return {
+            "answers": {
+                "complexity": {
+                    "type": "score",
+                    "score": 3.0,
+                    "reason": "Cross-interrupt state coordination.",
+                },
+                "design_risk": {
+                    "type": "score",
+                    "score": 3.5,
+                    "reason": "Potential deadlock under nested IRQs.",
+                },
+            }
+        }
+
+    monkeypatch.setattr(RiskAssessor, "_submit_checksheet", fake_submit)
+    result = RiskAssessor(config)._assess_single_keyword(
+        {
+            "item_id": "item:Lock",
+            "item_label": "{Lock}",
+            "defined_in": [section.section_id],
+            "referenced_in": [],
+        },
+        [doc],
+        backend="strata",
+    )
+
+    assert result.complexity_score == 4
+    assert result.risk_score == 5
+    assert "Cross-interrupt state coordination." in result.reason
+    assert "Potential deadlock under nested IRQs." in result.reason
+    report_md = RiskAssessmentReport(
+        assessments=[result], total_evaluated=1, high_risk_count=1
+    ).to_markdown()
+    assert "| 理由 |" in report_md
+    assert "Potential deadlock under nested IRQs." in report_md

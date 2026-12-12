@@ -61,3 +61,73 @@ def test_report_records_the_gate_revision(tmp_path):
     content = Reporter(Config()).generate_markdown_report([], Graph(), [], [], [], out)
     assert "**Gate runner**:" in content
     assert "spec-integrator @" in content
+
+
+def test_reporter_renders_reason_columns_in_llm_tables(tmp_path):
+    from spec_integrator.db import DocAuditDB
+    from spec_integrator.graph import Graph
+    from spec_integrator.models import JudgeResult
+
+    db = DocAuditDB(":memory:")
+    db.replace_risk_assessments(
+        [
+            {
+                "item_id": "risk-local",
+                "keyword": "REQ_LOCAL",
+                "file_path": "req.md",
+                "tier": "0",
+                "complexity_score": 3,
+                "risk_score": 2,
+                "summary": "Local score",
+                "reason": "",
+            },
+            {
+                "item_id": "risk-strata",
+                "keyword": "REQ_STRATA",
+                "file_path": "req.md",
+                "tier": "0",
+                "complexity_score": 4,
+                "risk_score": 4,
+                "summary": "Strata score",
+                "reason": "Cross-tier invariant coupling",
+            },
+        ],
+        backend="strata",
+    )
+    db.replace_judge_results(
+        [
+            JudgeResult(
+                item_id="pair-1",
+                item_label="REQ_STRATA: a -> b",
+                status="WARN",
+                summary="Link pair warning",
+                covered_files=["a.md", "b.md"],
+                reason="Missing bound check in reference",
+            )
+        ],
+        backend="strata",
+    )
+    db.replace_document_judge_results(
+        [
+            JudgeResult(
+                item_id="doc.md",
+                item_label="doc.md",
+                status="PASS",
+                summary="Doc clean",
+                covered_files=["doc.md"],
+                reason="",
+            )
+        ],
+        backend="local",
+    )
+
+    out = tmp_path / "report_with_reasons.md"
+    content = Reporter(Config()).generate_markdown_report([], Graph(), [], [], [], out, db=db)
+    assert "| Keyword | File | Tier | Complexity | Risk | Summary | Reason |" in content
+    assert "| Keyword | Status | Summary | Reason |" in content
+    assert "| Document | Status | Summary | Reason |" in content
+    assert "Cross-tier invariant coupling" in content
+    assert "Missing bound check in reference" in content
+    assert "| `{REQ_LOCAL}` | `req.md` | 0 | 3/5 | 2/5 | Local score |  |" in content
+    assert "| `doc.md` | 🟢 PASS | Doc clean |  |" in content
+    db.close()

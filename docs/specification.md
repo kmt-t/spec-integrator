@@ -118,10 +118,21 @@ llm_judge:
       endpoint: "https://openrouter.ai/api/alpha/decisions"
       model: "perplexity/pplx-decider-v1.3:free"
     local:
+      protocol: "system_one"
       endpoint: "http://localhost:11434/v1/systemone"
       model: "nimble-v3:9b-q4_K_M"
       requires_api_key: false
       context_window_tokens: 32768
+    strata:
+      protocol: "openai_chat"
+      endpoint: "http://127.0.0.1:8080/v1/chat/completions"
+      model: "Strata/Qwen4-35B-A3B"
+      requires_api_key: false
+      context_window_tokens: 131072
+      timeout_seconds: 180
+      extra_body:
+        chat_template_kwargs:
+          enable_thinking: false
 
 embeddings:
   endpoint: "http://localhost:11434"
@@ -130,7 +141,7 @@ terminology:
   embedding_model: "qwen3-embedding"
 ```
 
-Cloud と Local はSystem One形式のチェックシートを処理する。既定のバックエンドはNimbleであり、Jevは `--backend cloud` で選択する。JevはAPIの確信度を返す。Nimbleの結果はバックエンド固有のスコアとして扱い、正答確率とはみなさない。両バックエンドとも説明文や引用箇所を生成しない。LLM監査の実行はバックエンドに関係なく、ユーザーから明示的な指示があった場合に限る。
+バックエンドのプロトコルは `protocol`（`"system_one"` または `"openai_chat"`、既定値 `"system_one"`）で選択する。Cloud と Local は System One 形式のチェックシートを処理し、説明文や引用箇所を生成しないため結果の `reason` は空文字 `""` となる。一方、`strata` のような `openai_chat`（OpenAI 互換 Chat Completions API）バックエンドは JSON 応答内の `reason` を検証して保存する。既定のバックエンドは `local` であり、`--backend cloud` や `--backend strata` で切り替えられる。Nimble（`local`）の結果はバックエンド固有のスコアとして扱い、正答確率とはみなさない。LLM監査の実行はバックエンドに関係なく、ユーザーから明示的な指示があった場合に限る。
 
 System Oneのリクエスト本文は64 KiBまでである。`llm_judge.section_char_budget` は各セクションの文字数を制限し、コンテキスト長は変更しない。
 
@@ -308,6 +319,7 @@ CREATE TABLE judge_evaluations (
     classification TEXT NOT NULL,
     severity TEXT,
     confidence REAL NOT NULL CHECK (confidence >= 0.0 AND confidence <= 1.0),
+    reason TEXT NOT NULL DEFAULT '',
     covered_files TEXT NOT NULL,
     generated_at TEXT NOT NULL,
     backend TEXT NOT NULL,
@@ -318,7 +330,7 @@ CREATE INDEX idx_judge_evaluations_confidence
     ON judge_evaluations (confidence DESC);
 ```
 
-型付き判定バックエンドの結果をチェック単位で記録する。バックエンド固有のスコアは0.0〜1.0の実数で保存する。`llm-findings --min-confidence 0.70` は既定バックエンドだけを検索する。`--backend local` を指定するとNimbleの結果を検索する。
+型付き判定バックエンドやチャットバックエンドの結果をチェック単位で記録する。`system_one` バックエンド（`cloud` / `local`）では `reason` は空文字 `""` となり、`openai_chat` バックエンド（`strata` 等）では判定理由が保存される。バックエンド固有のスコアは0.0〜1.0の実数で保存する。`llm-findings --min-confidence 0.70` は既定バックエンドだけを検索する。`--backend local` や `--backend strata` で対象バックエンドを切り替えられる。
 
 ---
 
@@ -379,7 +391,7 @@ spec-integrator risk [OPTIONS]
 ```
 - **オプション**:
   - `-c, --config PATH`: 設定ファイルパス
-  - `--backend [cloud|local|mock]`: チェックシートの判定バックエンド。JevとNimbleは説明文や引用箇所を生成しない
+  - `--backend NAME`: チェックシートの判定バックエンド（`spec-integrator.yaml` に定義したバックエンド名または `mock`）。`system_one`（`cloud` / `local`）では `reason` が空文字 `""`、`openai_chat`（`strata` 等）では根拠説明が保存される
   - `--model TEXT`: モデル名の明示的オーバーライド
   - `-r, --report PATH`: リスクレポート出力先
 

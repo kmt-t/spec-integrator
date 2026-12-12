@@ -359,3 +359,198 @@ def test_nimble_review_splits_checks_into_context_bounded_requests():
     assert [check_id for batch in submitted_questions for check_id in batch] == [
         f"check_{index}" for index in range(5)
     ]
+
+
+def test_system_one_review_sets_empty_reason():
+    config = Config()
+    config.llm_judge.checks = [
+        LLMCheckRule(id="visible_defect", name="Visible defect", mode=["single"])
+    ]
+    section = ParsedSection(
+        section_id="sec:sample.md#Meaning",
+        file_path="sample.md",
+        heading="Meaning",
+        level=2,
+        line_start=2,
+        line_end=3,
+        body_text="A visible defect.",
+    )
+    doc = ParsedDocument(
+        file_path="sample.md",
+        full_path=None,
+        tier=1,
+        component="sample",
+        content="## Meaning\nA visible defect.",
+        content_hash="sample-hash",
+        sections=[section],
+    )
+    answer = {
+        "answers": {
+            "visible_defect": {
+                "type": "choice",
+                "choice": "possible_violation",
+                "confidence": 0.8,
+            }
+        }
+    }
+
+    with patch("spec_integrator.judge.checksheet.call_system_one", return_value=answer):
+        result = UnifiedReviewEngine(config).review_single_document(doc, backend="cloud")
+
+    assert result.reason == ""
+    assert result.evaluations[0].reason == ""
+    assert result.issues[0]["reason"] == ""
+
+
+def test_openai_chat_submit_checksheet_parses_choice_and_score():
+    config = Config()
+    config.llm_judge.backends["strata"] = LLMBackendConfig(
+        protocol="openai_chat",
+        endpoint="http://127.0.0.1:8080/v1/chat/completions",
+        model="Strata/Qwen4-35B-A3B",
+        requires_api_key=False,
+        context_window_tokens=131072,
+        extra_body={"chat_template_kwargs": {"enable_thinking": False}},
+    )
+    sheet = Checksheet(
+        name="mixed",
+        state={"text": "sample"},
+        questions={
+            "q_choice": {
+                "type": "choice",
+                "instructions": "Classify",
+                "criteria": {"no_issue": "OK", "possible_violation": "Maybe"},
+            },
+            "q_score": {
+                "type": "score",
+                "instructions": "Rate",
+                "criteria": ["0", "1", "2", "3", "4"],
+            },
+        },
+    )
+    response = Mock(status_code=200)
+    response.json.return_value = {
+        "choices": [
+            {
+                "message": {
+                    "content": (
+                        "<think>thinking step</think>\n"
+                        "```json\n"
+                        '{"answers": {"q_choice": {"choice": "possible_violation", '
+                        '"confidence": 0.85, "reason": "Missing boundary check."}, '
+                        '"q_score": {"score": 2.5, "reason": "Moderate state transitions."}}}\n'
+                        "```"
+                    )
+                }
+            }
+        ]
+    }
+
+    with patch("spec_integrator.judge.llm_backend.requests.post", return_value=response) as post:
+        result = submit_checksheet(config, sheet, backend="strata")
+
+    assert post.call_args.args == ("http://127.0.0.1:8080/v1/chat/completions",)
+    assert post.call_args.kwargs["json"]["model"] == "Strata/Qwen4-35B-A3B"
+    assert post.call_args.kwargs["json"]["chat_template_kwargs"] == {"enable_thinking": False}
+    assert "Authorization" not in post.call_args.kwargs["headers"]
+    assert result["answers"]["q_choice"] == {
+        "type": "choice",
+        "choice": "possible_violation",
+        "confidence": 0.85,
+        "reason": "Missing boundary check.",
+    }
+    assert result["answers"]["q_score"] == {
+        "type": "score",
+        "score": 2.5,
+        "reason": "Moderate state transitions.",
+    }
+
+
+def test_openai_chat_review_populates_reason_in_evaluations_issues_and_result():
+    config = Config()
+    config.llm_judge.backends["strata"] = LLMBackendConfig(
+        protocol="openai_chat",
+        endpoint="http://127.0.0.1:8080/v1/chat/completions",
+        model="Strata/Qwen4-35B-A3B",
+        requires_api_key=False,
+        context_window_tokens=131072,
+    )
+    config.llm_judge.checks = [
+        LLMCheckRule(id="visible_defect", name="Visible defect", mode=["single"], severity="ERROR")
+    ]
+    section = ParsedSection(
+        section_id="sec:sample.md#Meaning",
+        file_path="sample.md",
+        heading="Meaning",
+        level=2,
+        line_start=2,
+        line_end=3,
+        body_text="A visible defect.",
+    )
+    doc = ParsedDocument(
+        file_path="sample.md",
+        full_path=None,
+        tier=1,
+        component="sample",
+        content="## Meaning\nA visible defect.",
+        content_hash="sample-hash",
+        sections=[section],
+    )
+    chat_response = Mock(status_code=200)
+    chat_response.json.return_value = {
+        "choices": [
+            {
+                "message": {
+                    "content": (
+                        '{"answers": {"visible_defect": {"choice": "confirmed_violation", '
+                        '"confidence": 0.92, "reason": "Section states contradictory pool size."}}}'
+                    )
+                }
+            }
+        ]
+    }
+
+    with patch("spec_integrator.judge.llm_backend.requests.post", return_value=chat_response):
+        result = UnifiedReviewEngine(config).review_single_document(doc, backend="strata")
+
+    assert result.status == "FAIL"
+    assert result.evaluations[0].reason == "Section states contradictory pool size."
+    assert result.issues[0]["reason"] == "Section states contradictory pool size."
+    assert "Reason: Section states contradictory pool size." in result.issues[0]["description"]
+    assert "[visible_defect] Section states contradictory pool size." in result.reason
+
+
+def test_openai_chat_rejects_empty_reason():
+    config = Config()
+    config.llm_judge.backends["strata"] = LLMBackendConfig(
+        protocol="openai_chat",
+        endpoint="http://127.0.0.1:8080/v1/chat/completions",
+        model="Strata/Qwen4-35B-A3B",
+        requires_api_key=False,
+    )
+    sheet = Checksheet(
+        name="choice",
+        state={"text": "sample"},
+        questions={
+            "q": {"type": "choice", "instructions": "Classify", "criteria": {"no_issue": "OK"}}
+        },
+    )
+    bad_response = Mock(status_code=200)
+    bad_response.json.return_value = {
+        "choices": [
+            {
+                "message": {
+                    "content": '{"answers": {"q": {"choice": "no_issue", "confidence": 0.9, "reason": "  "}}}'
+                }
+            }
+        ]
+    }
+
+    from spec_integrator.judge.llm_backend import LLMBackendError
+
+    with (
+        patch("spec_integrator.judge.llm_backend.requests.post", return_value=bad_response),
+        patch("spec_integrator.judge.llm_backend.time.sleep"),
+        pytest.raises(LLMBackendError, match="non-empty 'reason'"),
+    ):
+        submit_checksheet(config, sheet, backend="strata")

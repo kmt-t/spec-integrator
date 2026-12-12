@@ -284,6 +284,7 @@ class DatabaseWrites:
                     line = r.line
                     covered = json.dumps(r.covered_files)
                     summary = r.summary
+                    reason = r.reason
                 else:
                     item_id = r["item_id"]
                     keyword = r["keyword"]
@@ -294,13 +295,14 @@ class DatabaseWrites:
                     line = r.get("line", 1)
                     covered = json.dumps(r.get("covered_files", []))
                     summary = r.get("summary", "")
+                    reason = r.get("reason", "")
 
                 self.conn.execute(
                     """
                     INSERT OR REPLACE INTO risk_assessments
                     (item_id, keyword, file_path, tier, complexity_score, risk_score,
-                     line, covered_files, summary, generated_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     line, covered_files, summary, reason, generated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         item_id,
@@ -312,6 +314,7 @@ class DatabaseWrites:
                         line,
                         covered,
                         summary,
+                        reason,
                         now,
                     ),
                 )
@@ -327,21 +330,23 @@ class DatabaseWrites:
                     item_label = r.item_label
                     status = r.status
                     summary = r.summary
+                    reason = r.reason
                     covered = json.dumps(r.covered_files)
                 else:
                     item_id = r["item_id"]
                     item_label = r["item_label"]
                     status = r["status"]
                     summary = r.get("summary", "")
+                    reason = r.get("reason", "")
                     covered = json.dumps(r.get("covered_files", []))
 
                 self.conn.execute(
                     """
                     INSERT OR REPLACE INTO judge_results
-                    (item_id, item_label, status, summary, covered_files, generated_at)
-                    VALUES (?, ?, ?, ?, ?, ?)
+                    (item_id, item_label, status, summary, reason, covered_files, generated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
                     """,
-                    (item_id, item_label, status, summary, covered, now),
+                    (item_id, item_label, status, summary, reason, covered, now),
                 )
             self._set_run_metadata("judge", backend, now)
 
@@ -355,21 +360,23 @@ class DatabaseWrites:
                     item_label = r.item_label
                     status = r.status
                     summary = r.summary
+                    reason = r.reason
                     covered = json.dumps(r.covered_files)
                 else:
                     item_id = r["item_id"]
                     item_label = r["item_label"]
                     status = r["status"]
                     summary = r.get("summary", "")
+                    reason = r.get("reason", "")
                     covered = json.dumps(r.get("covered_files", []))
 
                 self.conn.execute(
                     """
                     INSERT OR REPLACE INTO document_judge_results
-                    (item_id, item_label, status, summary, covered_files, generated_at)
-                    VALUES (?, ?, ?, ?, ?, ?)
+                    (item_id, item_label, status, summary, reason, covered_files, generated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
                     """,
-                    (item_id, item_label, status, summary, covered, now),
+                    (item_id, item_label, status, summary, reason, covered, now),
                 )
             self._set_run_metadata("document_judge", backend, now)
 
@@ -412,8 +419,8 @@ class DatabaseWrites:
                         """
                         INSERT OR REPLACE INTO judge_evaluations
                         (run_type, item_id, item_label, check_id, location, classification,
-                         severity, confidence, covered_files, generated_at, backend)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                         severity, confidence, reason, covered_files, generated_at, backend)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         """,
                         (
                             run_type,
@@ -424,6 +431,7 @@ class DatabaseWrites:
                             evaluation.classification,
                             evaluation.severity,
                             evaluation.confidence,
+                            evaluation.reason,
                             covered,
                             now,
                             backend,

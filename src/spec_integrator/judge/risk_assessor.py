@@ -4,7 +4,7 @@ import json
 
 from spec_integrator.judge.base import BaseJudge
 from spec_integrator.judge.checksheet import Checksheet
-from spec_integrator.judge.llm_backend import BACKEND_LABELS, SYSTEM_ONE_BACKENDS
+from spec_integrator.judge.llm_backend import get_backend_label, get_backend_protocol
 from spec_integrator.models import (
     KeywordRiskAssessment,
     ParsedDocument,
@@ -37,8 +37,7 @@ class RiskAssessor(BaseJudge):
     ) -> RiskAssessmentReport:
         report = RiskAssessmentReport()
         selected_backend = backend or self.config.llm_judge.default_backend
-        if selected_backend not in (*SYSTEM_ONE_BACKENDS, "mock"):
-            raise ValueError(f"Unsupported checksheet backend: '{selected_backend}'")
+        get_backend_protocol(self.config, selected_backend)
 
         candidates: list[dict] = [
             sg for sg in subgraphs if len(sg.get("referenced_in", [])) >= min_references
@@ -84,8 +83,9 @@ class RiskAssessor(BaseJudge):
         covered = self._covered_files(sg)
         definition_ids = list(sg.get("defined_in", []))
         reference_ids = list(sg.get("referenced_in", []))
+        protocol = get_backend_protocol(self.config, backend)
 
-        if backend == "mock":
+        if protocol == "mock":
             return KeywordRiskAssessment(
                 item_id=sg["item_id"],
                 keyword=keyword,
@@ -96,73 +96,94 @@ class RiskAssessor(BaseJudge):
                 line=line,
                 covered_files=covered,
                 summary=f"Mock evaluation for '{{{keyword}}}'.",
+                reason="",
             )
 
         try:
-            if backend in SYSTEM_ONE_BACKENDS:
-                backend_label = BACKEND_LABELS[backend]
-                questions = self._risk_questions()
-                context_note = ""
-                if backend == "local":
-                    state, context_note = self._fit_nimble_risk_context(
-                        keyword=keyword,
-                        model=model,
-                        reference_count=len(reference_ids),
-                        definition_ids=definition_ids,
-                        reference_ids=reference_ids,
-                        documents=documents,
-                        questions=questions,
-                    )
-                else:
-                    section_char_budget = self.config.llm_judge.section_char_budget
-                    max_section_chars = (
-                        min(2000, section_char_budget) if section_char_budget > 0 else 2000
-                    )
-                    def_texts = [
-                        self._retrieve_section_content(s, documents, max_chars=max_section_chars)
-                        for s in definition_ids
-                    ]
-                    ref_texts = [
-                        self._retrieve_section_content(s, documents, max_chars=max_section_chars)
-                        for s in reference_ids
-                    ]
-                    state = {
-                        "keyword": f"{{{keyword}}}",
-                        "reference_count": len(reference_ids),
-                        "definition_sections": def_texts or ["(No explicit definition section)"],
-                        "referencing_sections": ref_texts or ["(No referencing sections)"],
-                    }
+            backend_label = get_backend_label(backend)
+            questions = self._risk_questions()
+            context_note = ""
+            if backend == "local":
+                state, context_note = self._fit_nimble_risk_context(
+                    keyword=keyword,
+                    model=model,
+                    reference_count=len(reference_ids),
+                    definition_ids=definition_ids,
+                    reference_ids=reference_ids,
+                    documents=documents,
+                    questions=questions,
+                )
+            else:
+                section_char_budget = self.config.llm_judge.section_char_budget
+                max_section_chars = (
+                    min(2000, section_char_budget) if section_char_budget > 0 else 2000
+                )
+                def_texts = [
+                    self._retrieve_section_content(s, documents, max_chars=max_section_chars)
+                    for s in definition_ids
+                ]
+                ref_texts = [
+                    self._retrieve_section_content(s, documents, max_chars=max_section_chars)
+                    for s in reference_ids
+                ]
+                state = {
+                    "keyword": f"{{{keyword}}}",
+                    "reference_count": len(reference_ids),
+                    "definition_sections": def_texts or ["(No explicit definition section)"],
+                    "referencing_sections": ref_texts or ["(No referencing sections)"],
+                }
 
-                sheet = Checksheet(name="risk_assessment", state=state, questions=questions)
-                response = self._submit_checksheet(sheet, model, backend)
-                answers = response["answers"]
-                complexity_value = float(answers["complexity"]["score"])
-                risk_value = float(answers["design_risk"]["score"])
-                if not 0.0 <= complexity_value <= 4.0 or not 0.0 <= risk_value <= 4.0:
+            sheet = Checksheet(name="risk_assessment", state=state, questions=questions)
+            response = self._submit_checksheet(sheet, model, backend)
+            answers = response["answers"]
+            complexity_ans = answers["complexity"]
+            risk_ans = answers["design_risk"]
+            complexity_value = float(complexity_ans["score"])
+            risk_value = float(risk_ans["score"])
+            if not 0.0 <= complexity_value <= 4.0 or not 0.0 <= risk_value <= 4.0:
+                raise ValueError(
+                    f"{backend_label} returned a score outside the configured 0-4 range"
+                )
+            complexity_score = min(5, max(1, round(complexity_value) + 1))
+            risk_score = min(5, max(1, round(risk_value) + 1))
+
+            if protocol == "openai_chat":
+                comp_reason = str(complexity_ans.get("reason", "")).strip()
+                risk_reason = str(risk_ans.get("reason", "")).strip()
+                if not comp_reason or not risk_reason:
                     raise ValueError(
-                        f"{backend_label} returned a score outside the configured 0-4 range"
+                        f"{backend_label} response did not provide non-empty 'reason' values"
                     )
-                complexity_score = min(5, max(1, round(complexity_value) + 1))
-                risk_score = min(5, max(1, round(risk_value) + 1))
+                reason = (
+                    comp_reason
+                    if comp_reason == risk_reason
+                    else f"complexity: {comp_reason} | design_risk: {risk_reason}"
+                )
+                summary = (
+                    f"{backend_label} structured scores: complexity {complexity_value:.2f}/4, "
+                    f"design risk {risk_value:.2f}/4."
+                )
+            else:
+                reason = ""
                 summary = (
                     f"{backend_label} structured scores: complexity {complexity_value:.2f}/4, "
                     f"design risk {risk_value:.2f}/4. The decision backend does not provide "
                     "a text rationale."
                 )
-                if context_note:
-                    summary += f" {context_note}"
-                return KeywordRiskAssessment(
-                    item_id=sg["item_id"],
-                    keyword=keyword,
-                    file_path=file_path,
-                    tier=tier,
-                    complexity_score=complexity_score,
-                    risk_score=risk_score,
-                    line=line,
-                    covered_files=covered,
-                    summary=summary,
-                )
-            raise ValueError(f"Unsupported checksheet backend: '{backend}'")
+            if context_note:
+                summary += f" {context_note}"
+            return KeywordRiskAssessment(
+                item_id=sg["item_id"],
+                keyword=keyword,
+                file_path=file_path,
+                tier=tier,
+                complexity_score=complexity_score,
+                risk_score=risk_score,
+                line=line,
+                covered_files=covered,
+                summary=summary,
+                reason=reason,
+            )
         except Exception as e:
             raise RuntimeError(
                 f"Risk assessment failed for '{{{keyword}}}' through backend '{backend}': {e}"

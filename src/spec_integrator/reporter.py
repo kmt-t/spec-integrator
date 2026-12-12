@@ -165,33 +165,40 @@ class Reporter:
             risk_rows = db.get_risk_assessments()
             if risk_rows:
                 lines.append("### 3.5.1 Risk Assessment Detail\n")
-                lines.append("| Keyword | File | Tier | Complexity | Risk | Summary |")
-                lines.append("| :--- | :--- | :---: | :---: | :---: | :--- |")
+                lines.append("| Keyword | File | Tier | Complexity | Risk | Summary | Reason |")
+                lines.append("| :--- | :--- | :---: | :---: | :---: | :--- | :--- |")
                 for r in sorted(risk_rows, key=lambda x: x["risk_score"], reverse=True):
+                    reason_text = str(r.get("reason", "")).replace("|", "\\|").replace("\n", " ")
                     lines.append(
                         f"| `{{{r['keyword']}}}` | `{r['file_path']}` | {r['tier']} | "
-                        f"{r['complexity_score']}/5 | {r['risk_score']}/5 | {r['summary']} |"
+                        f"{r['complexity_score']}/5 | {r['risk_score']}/5 | {r['summary']} | {reason_text} |"
                     )
                 lines.append("")
 
             judge_rows = db.get_judge_results()
             if judge_rows:
                 lines.append("### 3.5.2 LLM Judge Verdicts\n")
-                lines.append("| Keyword | Status | Summary |")
-                lines.append("| :--- | :---: | :--- |")
+                lines.append("| Keyword | Status | Summary | Reason |")
+                lines.append("| :--- | :---: | :--- | :--- |")
                 for r in judge_rows:
                     icon = {"PASS": "🟢", "WARN": "🟠", "FAIL": "🔴"}.get(r["status"], "🔴")
-                    lines.append(f"| `{r['item_label']}` | {icon} {r['status']} | {r['summary']} |")
+                    reason_text = str(r.get("reason", "")).replace("|", "\\|").replace("\n", " ")
+                    lines.append(
+                        f"| `{r['item_label']}` | {icon} {r['status']} | {r['summary']} | {reason_text} |"
+                    )
                 lines.append("")
 
             doc_judge_rows = db.get_document_judge_results()
             if doc_judge_rows:
                 lines.append("### 3.5.3 Whole-Document LLM Judge Verdicts\n")
-                lines.append("| Document | Status | Summary |")
-                lines.append("| :--- | :---: | :--- |")
+                lines.append("| Document | Status | Summary | Reason |")
+                lines.append("| :--- | :---: | :--- | :--- |")
                 for r in doc_judge_rows:
                     icon = {"PASS": "🟢", "WARN": "🟠", "FAIL": "🔴"}.get(r["status"], "🔴")
-                    lines.append(f"| `{r['item_label']}` | {icon} {r['status']} | {r['summary']} |")
+                    reason_text = str(r.get("reason", "")).replace("|", "\\|").replace("\n", " ")
+                    lines.append(
+                        f"| `{r['item_label']}` | {icon} {r['status']} | {r['summary']} | {reason_text} |"
+                    )
                 lines.append("")
 
         # 5c. Consistency / propagation

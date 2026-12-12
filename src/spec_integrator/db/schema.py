@@ -165,6 +165,7 @@ class DatabaseSchema:
                     line INTEGER,
                     covered_files TEXT,
                     summary TEXT,
+                    reason TEXT NOT NULL DEFAULT '',
                     generated_at TEXT
                 )
             """)
@@ -175,6 +176,7 @@ class DatabaseSchema:
                     item_label TEXT,
                     status TEXT,
                     summary TEXT,
+                    reason TEXT NOT NULL DEFAULT '',
                     covered_files TEXT,
                     generated_at TEXT
                 )
@@ -186,6 +188,7 @@ class DatabaseSchema:
                     item_label TEXT,
                     status TEXT,
                     summary TEXT,
+                    reason TEXT NOT NULL DEFAULT '',
                     covered_files TEXT,
                     generated_at TEXT
                 )
@@ -201,6 +204,7 @@ class DatabaseSchema:
                     classification TEXT NOT NULL,
                     severity TEXT,
                     confidence REAL NOT NULL CHECK (confidence >= 0.0 AND confidence <= 1.0),
+                    reason TEXT NOT NULL DEFAULT '',
                     covered_files TEXT NOT NULL,
                     generated_at TEXT NOT NULL,
                     backend TEXT NOT NULL,
@@ -308,6 +312,24 @@ class DatabaseSchema:
                     UNIQUE(section_a, section_b, model)
                 )
             """)
+
+    def _migrate_reason_columns(self) -> None:
+        """Add reason column to LLM judgment tables when opening legacy databases."""
+        for table in (
+            "risk_assessments",
+            "judge_results",
+            "document_judge_results",
+            "judge_evaluations",
+        ):
+            columns = {
+                str(row["name"])
+                for row in self.conn.execute(f"PRAGMA table_info({table})").fetchall()
+            }
+            if "reason" not in columns:
+                with self.conn:
+                    self.conn.execute(
+                        f"ALTER TABLE {table} ADD COLUMN reason TEXT NOT NULL DEFAULT ''"
+                    )
 
     def _migrate_term_variance_backend_key(self) -> None:
         """Preserve per-backend term judgments when upgrading legacy databases."""

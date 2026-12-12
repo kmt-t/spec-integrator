@@ -169,6 +169,9 @@ class BenchmarkVerificationConfig:
     tag: str = "{VERIFY_BENCHMARK}"
 
 
+SUPPORTED_LLM_PROTOCOLS = ("system_one", "openai_chat")
+
+
 @dataclass
 class LLMBackendConfig:
     api_key_env: str = ""
@@ -176,6 +179,19 @@ class LLMBackendConfig:
     model: str = ""
     requires_api_key: bool = True
     context_window_tokens: int | None = None
+    protocol: str = "system_one"
+    timeout_seconds: int = 90
+    extra_body: dict[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if self.protocol not in SUPPORTED_LLM_PROTOCOLS:
+            raise ValueError(
+                f"llm_judge backend protocol must be one of {SUPPORTED_LLM_PROTOCOLS}, got '{self.protocol}'"
+            )
+        if type(self.timeout_seconds) is not int or self.timeout_seconds < 1:
+            raise ValueError("llm_judge backend timeout_seconds must be a positive integer")
+        if not isinstance(self.extra_body, dict):
+            raise ValueError("llm_judge backend extra_body must be a mapping")
 
 
 @dataclass

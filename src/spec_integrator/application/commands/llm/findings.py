@@ -4,7 +4,7 @@ import sys
 
 from spec_integrator.config import Config
 from spec_integrator.db import DocAuditDB
-from spec_integrator.judge.llm_backend import BACKEND_LABELS
+from spec_integrator.judge.llm_backend import get_backend_label
 
 
 def cmd_llm_findings(args):
@@ -30,7 +30,9 @@ def cmd_llm_findings(args):
     )
     db.close()
 
-    backend_label = BACKEND_LABELS.get(backend, backend)
+    backend_label = get_backend_label(backend)
+    b_cfg = config.llm_judge.backends.get(backend)
+    protocol = b_cfg.protocol if b_cfg is not None else "system_one"
     confidence_metric = "backend score" if backend == "local" else "confidence"
     score_percent = f"{args.min_confidence:.0%}"
     print(
@@ -42,9 +44,10 @@ def cmd_llm_findings(args):
             "No matching stored evaluations. Run a review with this backend to populate its index."
         )
         sys.exit(0)
-    print(
-        "Typed decision backends do not store rationale or citations; review each listed section manually."
-    )
+    if protocol == "system_one":
+        print(
+            "Typed decision backends do not store rationale or citations; review each listed section manually."
+        )
     headers = [
         confidence_metric,
         "outcome",
@@ -54,11 +57,12 @@ def cmd_llm_findings(args):
         "check",
         "location",
         "covered files",
+        "reason",
         "backend",
         "generated at",
     ]
     print("| " + " | ".join(headers) + " |")
-    print("| ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+    print("| ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
     for row in rows:
         cells = [
             f"{row['confidence']:.0%}",
@@ -69,6 +73,7 @@ def cmd_llm_findings(args):
             row["check_id"],
             row["location"],
             ", ".join(row["covered_files"]),
+            row.get("reason", ""),
             row["backend"],
             row["generated_at"],
         ]

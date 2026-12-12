@@ -46,11 +46,31 @@ def test_project_config_defaults_to_nimble_v3():
     cfg = Config.load(project_root / "spec-integrator.yaml")
 
     assert cfg.llm_judge.default_backend == "local"
-    assert list(cfg.llm_judge.backends) == ["cloud", "local"]
+    assert list(cfg.llm_judge.backends) == ["cloud", "local", "strata"]
     assert cfg.llm_judge.backends["local"].endpoint == ("http://localhost:11434/v1/systemone")
     assert cfg.llm_judge.backends["local"].model == "nimble-v3:9b-q4_K_M"
     assert not cfg.llm_judge.backends["local"].requires_api_key
     assert cfg.llm_judge.backends["local"].context_window_tokens == 32768
+    assert cfg.llm_judge.backends["local"].protocol == "system_one"
+    assert cfg.llm_judge.backends["strata"].protocol == "openai_chat"
+    assert cfg.llm_judge.backends["strata"].endpoint == "http://127.0.0.1:8080/v1/chat/completions"
+    assert cfg.llm_judge.backends["strata"].model == "Strata/Qwen4-35B-A3B"
+    assert not cfg.llm_judge.backends["strata"].requires_api_key
+    assert cfg.llm_judge.backends["strata"].context_window_tokens == 131072
+    assert cfg.llm_judge.backends["strata"].timeout_seconds == 180
+    assert cfg.llm_judge.backends["strata"].extra_body == {
+        "chat_template_kwargs": {"enable_thinking": False}
+    }
+
+
+def test_llm_backend_config_rejects_unknown_protocol():
+    import pytest
+    from spec_integrator.config import LLMBackendConfig
+
+    with pytest.raises(ValueError, match="llm_judge backend protocol"):
+        LLMBackendConfig(protocol="unknown_proto")
+    with pytest.raises(ValueError, match="extra_body"):
+        LLMBackendConfig(extra_body="invalid")  # type: ignore[arg-type]
 
 
 def test_pysim_source_gate_config_matches_revised_rule_set() -> None:

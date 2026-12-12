@@ -86,7 +86,10 @@ def cmd_llm_word(args):
             print(f"  [WARN] '{r['term_a']}' vs '{r['term_b']}' ({metric_label}: {conf_pct}%)")
             print(f"         Location: {r['file_a']}:{r['line_a']} vs {r['file_b']}:{r['line_b']}")
             print(f"         Preferred: '{pref}'")
-            print(f"         Reason: {r['reason']}\n")
+            if r["reason"]:
+                print(f"         Reason: {r['reason']}\n")
+            else:
+                print()
     else:
         print("  ✔ No high-confidence contextual term variances recorded in DB.")
 
