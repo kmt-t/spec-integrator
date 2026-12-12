@@ -1,7 +1,12 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from spec_integrator.gates.base import GateCheck, GateContext
 from spec_integrator.models import VerificationIssue
+
+if TYPE_CHECKING:
+    from spec_integrator.models import ParsedDocument, ParsedSection
 
 
 class JudgeCoverageCheck(GateCheck):
@@ -107,17 +112,14 @@ class JudgeCoverageCheck(GateCheck):
                     )
                 )
 
-        failed_keywords: set[str] = set()
-        for entry in entries:
-            if entry.get("status") != "FAIL":
-                continue
-            label = str(entry.get("item_label", ""))
-            if label.startswith("{") and "}" in label:
-                failed_keywords.add(label[1 : label.index("}")])
+        failed_by_file = self._collect_current_failures(ctx, entries, hashes)
         for doc in tagged:
             if doc.file_path not in covered:
                 continue
-            for kw in sorted(failed_keywords & set(doc.all_keywords)):
+            failed_kws = failed_by_file.get(doc.file_path)
+            if not failed_kws:
+                continue
+            for kw in sorted(failed_kws & set(doc.all_keywords)):
                 issues.append(
                     VerificationIssue(
                         gate=self.gate,
@@ -133,3 +135,98 @@ class JudgeCoverageCheck(GateCheck):
                 )
 
         return issues
+
+    def _collect_current_failures(
+        self,
+        ctx: GateContext,
+        entries: list[dict],
+        hashes: dict[str, str],
+    ) -> dict[str, set[str]]:
+        sections_by_id, canonical_defs = self._index_sections(ctx)
+        doc_map = ctx.doc_map
+        failed_by_file: dict[str, set[str]] = {}
+
+        for entry in entries:
+            if entry.get("status") != "FAIL":
+                continue
+            label = str(entry.get("item_label", ""))
+            if not (label.startswith("{") and "}" in label):
+                continue
+            kw = label[1 : label.index("}")]
+            entry_covered = entry.get("covered_files") or []
+            if not entry_covered:
+                continue
+            if self._is_entry_stale(entry_covered, doc_map, hashes):
+                continue
+            item_id = str(entry.get("item_id", ""))
+            if item_id.startswith("linkpair:") and not self._linkpair_exists(
+                item_id, sections_by_id, canonical_defs
+            ):
+                continue
+            for file_path in entry_covered:
+                failed_by_file.setdefault(file_path, set()).add(kw)
+
+        return failed_by_file
+
+    @staticmethod
+    def _index_sections(
+        ctx: GateContext,
+    ) -> tuple[dict[str, list[tuple[ParsedDocument, ParsedSection]]], dict[str, set[str]]]:
+        sections_by_id: dict[str, list[tuple[ParsedDocument, ParsedSection]]] = {}
+        canonical_defs: dict[str, set[str]] = {}
+        for doc in ctx.documents:
+            for sec in doc.sections:
+                sections_by_id.setdefault(sec.section_id, []).append((doc, sec))
+                for kw in sec.canonical_definition_keywords:
+                    if ctx.config.is_keyword_definition(
+                        kw, doc.file_path, sec.canonical_definition_keywords
+                    ):
+                        canonical_defs.setdefault(kw, set()).add(sec.section_id)
+        return sections_by_id, canonical_defs
+
+    @staticmethod
+    def _is_entry_stale(
+        entry_covered: list[str],
+        doc_map: dict[str, ParsedDocument],
+        hashes: dict[str, str],
+    ) -> bool:
+        for file_path in entry_covered:
+            doc = doc_map.get(file_path)
+            if doc is None:
+                return True
+            recorded = hashes.get(file_path)
+            if recorded is not None and recorded != doc.content_hash:
+                return True
+        return False
+
+    @staticmethod
+    def _linkpair_exists(
+        item_id: str,
+        sections_by_id: dict[str, list[tuple[ParsedDocument, ParsedSection]]],
+        canonical_defs: dict[str, set[str]],
+    ) -> bool:
+        pair_body = item_id[len("linkpair:") :]
+        kw, sep_kw, edge = pair_body.partition(":")
+        if not sep_kw or not kw:
+            return False
+        if "->sec:" in edge:
+            def_id, _, ref_tail = edge.partition("->sec:")
+            ref_id = f"sec:{ref_tail}"
+        elif "->" in edge:
+            def_id, ref_id = edge.split("->", 1)
+        else:
+            return False
+
+        def_set = canonical_defs.get(kw, set())
+        if def_id == "missing-definition":
+            if def_set:
+                return False
+        elif def_id not in def_set:
+            return False
+
+        ref_matches = sections_by_id.get(ref_id, [])
+        return any(
+            kw in sec.reference_keywords and sec.section_id not in def_set
+            for _doc, sec in ref_matches
+        )
+

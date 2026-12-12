@@ -111,6 +111,9 @@ class DocumentJudgeCoverageCheck(GateCheck):
 
         failed_docs = {e["item_id"] for e in entries if e.get("status") == "FAIL"}
         for doc in tagged:
+            rec = hashes.get(doc.file_path)
+            if rec is not None and rec != doc.content_hash:
+                continue
             if doc.file_path in covered and doc.file_path in failed_docs:
                 issues.append(
                     VerificationIssue(

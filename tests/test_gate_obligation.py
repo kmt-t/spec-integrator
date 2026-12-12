@@ -583,3 +583,136 @@ Text.
     skipped = [i for i in issues if i.rule_code == "OBLIG-JUDGE-SKIPPED"]
     assert skipped, "being mentioned in another keyword's finding is not being audited"
     assert all(issue.severity == "WARNING" for issue in skipped)
+
+
+def test_linkpair_failure_is_scoped_to_its_covered_files(tmp_path):
+    """A linkpair FAIL between A and B must not blame unrelated doc C that cites the same keyword."""
+    docs_dir = tmp_path / "docs"
+    doc_a_path = docs_dir / "components" / "tier1_core" / "def_doc.md"
+    doc_b_path = docs_dir / "components" / "tier2_runtime" / "ref_doc.md"
+    doc_c_path = docs_dir / "components" / "tier3_plugins" / "other_doc.md"
+    for p in (doc_a_path, doc_b_path, doc_c_path):
+        p.parent.mkdir(parents=True, exist_ok=True)
+    doc_a_path.write_text(
+        "# Def {VERIFY_LLM}\n## 1. Spec\n<!-- definition: {SharedKw} -->\nDetails.\n",
+        encoding="utf-8",
+    )
+    doc_b_path.write_text(
+        "# Ref {VERIFY_LLM}\n## 2. Usage\n<!-- traceability: {SharedKw} -->\nDetails.\n",
+        encoding="utf-8",
+    )
+    doc_c_path.write_text(
+        "# Other {VERIFY_LLM}\n## 3. Mention\nAlso mentions {SharedKw}.\n",
+        encoding="utf-8",
+    )
+    cfg = Config()
+    cfg.config_dir = tmp_path
+    parser = MarkdownParser(cfg)
+    doc_a = parser.parse_file(doc_a_path, docs_dir)
+    doc_b = parser.parse_file(doc_b_path, docs_dir)
+    doc_c = parser.parse_file(doc_c_path, docs_dir)
+    db = DocAuditDB(":memory:")
+    hashes = {d.file_path: d.content_hash for d in (doc_a, doc_b, doc_c)}
+    _write_risk_assessment(db, [], doc_hashes=hashes)
+    _write_judge_results(
+        db,
+        [
+            {
+                "item_id": f"linkpair:SharedKw:{doc_a.sections[1].section_id}->{doc_b.sections[1].section_id}",
+                "item_label": "{SharedKw} | DEFINITION def <-> REFERENCE ref",
+                "status": "FAIL",
+                "covered_files": [doc_a.file_path, doc_b.file_path],
+            },
+            {
+                "item_id": "item:OtherCheck",
+                "item_label": "{OtherCheck}",
+                "status": "PASS",
+                "covered_files": [doc_c.file_path],
+            },
+        ],
+        doc_hashes=hashes,
+    )
+    issues, _ = ObligationGate(cfg).verify([doc_a, doc_b, doc_c], db=db)
+    failed_files = sorted(i.file_path for i in issues if i.rule_code == "OBLIG-JUDGE-FAILED")
+    assert failed_files == sorted([doc_a.file_path, doc_b.file_path])
+
+
+def test_removed_linkpair_failure_is_not_surfaced(tmp_path):
+    """A stored FAIL for a linkpair whose traceability edge no longer exists must not block."""
+    docs_dir = tmp_path / "docs"
+    doc_a_path = docs_dir / "components" / "tier1_core" / "def_doc.md"
+    doc_b_path = docs_dir / "components" / "tier2_runtime" / "ref_doc.md"
+    doc_a_path.parent.mkdir(parents=True, exist_ok=True)
+    doc_b_path.parent.mkdir(parents=True, exist_ok=True)
+    doc_a_path.write_text(
+        "# Def {VERIFY_LLM}\n## 1. Spec\n<!-- definition: {SharedKw} -->\nDetails.\n",
+        encoding="utf-8",
+    )
+    doc_b_path.write_text(
+        "# Ref {VERIFY_LLM}\n## 2. Usage\nMentions {SharedKw} without traceability.\n",
+        encoding="utf-8",
+    )
+    cfg = Config()
+    cfg.config_dir = tmp_path
+    parser = MarkdownParser(cfg)
+    doc_a = parser.parse_file(doc_a_path, docs_dir)
+    doc_b = parser.parse_file(doc_b_path, docs_dir)
+    db = DocAuditDB(":memory:")
+    hashes = {d.file_path: d.content_hash for d in (doc_a, doc_b)}
+    _write_risk_assessment(db, [], doc_hashes=hashes)
+    _write_judge_results(
+        db,
+        [
+            {
+                "item_id": f"linkpair:SharedKw:{doc_a.sections[1].section_id}->{doc_b.sections[1].section_id}",
+                "item_label": "{SharedKw} | DEFINITION def <-> REFERENCE ref",
+                "status": "FAIL",
+                "covered_files": [doc_a.file_path, doc_b.file_path],
+            }
+        ],
+        doc_hashes=hashes,
+    )
+    issues, _ = ObligationGate(cfg).verify([doc_a, doc_b], db=db)
+    assert [i for i in issues if i.rule_code == "OBLIG-JUDGE-FAILED"] == []
+
+
+def test_stale_judge_failure_warns_without_blocking_edited_document(tmp_path):
+    """Once an audited document changes, stored FAIL verdicts describe an earlier revision."""
+    cfg, doc, db = _setup(
+        tmp_path,
+        """# Scheduler {VERIFY_LLM}
+## 4.1 アルゴリズム
+Text about {LowOverheadSwitch}.
+""",
+    )
+    _write_risk_assessment(db, [], doc_hashes={doc.file_path: doc.content_hash})
+    _write_judge_results(
+        db,
+        [
+            {
+                "item_id": "item:LowOverheadSwitch",
+                "item_label": "{LowOverheadSwitch}",
+                "status": "FAIL",
+                "covered_files": [doc.file_path],
+            }
+        ],
+        doc_hashes={doc.file_path: "stale-hash"},
+    )
+    _write_document_judge_results(
+        db,
+        [
+            {
+                "item_id": doc.file_path,
+                "item_label": doc.file_path,
+                "status": "FAIL",
+                "covered_files": [doc.file_path],
+            }
+        ],
+        doc_hashes={doc.file_path: "stale-hash"},
+    )
+    issues, _ = ObligationGate(cfg).verify([doc], db=db)
+    assert [i for i in issues if i.rule_code == "OBLIG-JUDGE-STALE"]
+    assert [i for i in issues if i.rule_code == "OBLIG-DOC-JUDGE-STALE"]
+    assert [i for i in issues if i.rule_code == "OBLIG-JUDGE-FAILED"] == []
+    assert [i for i in issues if i.rule_code == "OBLIG-DOC-JUDGE-FAILED"] == []
+
