@@ -278,6 +278,7 @@ const DEFAULT_ARTIFACT_EXTENSIONS = [
   "py",
   "md",
   "wit",
+  "lean",
   "tla",
   "json",
   "cfg",

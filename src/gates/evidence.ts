@@ -78,7 +78,8 @@ export function runEvidenceChecks(
         path.join(docsRoot, evPath),
         path.join(repoRoot, evPath),
       ];
-      if (!candidates.some((c) => fs.existsSync(c))) {
+      const matched = candidates.find((c) => fs.existsSync(c));
+      if (!matched) {
         issues.push({
           gate: "Evidence",
           severity: "ERROR",
@@ -87,6 +88,21 @@ export function runEvidenceChecks(
           ruleCode: "EVID-DECLARED-FILE-MISSING",
           message: `Declared evidence '${evType}: ${evPath}' does not exist on disk. Check the relative path from the document.`,
         });
+      } else if (evType === "formal" && matched.endsWith(".lean")) {
+        const leanSrc = fs
+          .readFileSync(matched, "utf8")
+          .replace(/\/-[\s\S]*?-\//g, "")
+          .replace(/--[^\n]*/g, "");
+        if (/\b(?:sorry|admit|axiom)\b/.test(leanSrc)) {
+          issues.push({
+            gate: "Evidence",
+            severity: "ERROR",
+            filePath: doc.filePath,
+            line: 1,
+            ruleCode: "EVID-LEAN-FORBIDDEN-AXIOM",
+            message: `Declared Lean 4 evidence '${evPath}' contains forbidden 'sorry', 'admit', or custom 'axiom'.`,
+          });
+        }
       }
     }
 
