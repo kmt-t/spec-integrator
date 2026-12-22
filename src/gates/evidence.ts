@@ -129,12 +129,17 @@ export function runEvidenceChecks(
           path.join(docDir, benchRef),
           path.join(docsRoot, benchRef),
           path.join(repoRoot, benchRef),
-        ].some((c) => c.endsWith(".py") && fs.existsSync(c) && fs.statSync(c).isFile());
+        ].some(
+          (c) =>
+            (c.endsWith(".py") || c.endsWith(".ts")) &&
+            fs.existsSync(c) &&
+            fs.statSync(c).isFile(),
+        );
       }
       if (!ok) {
         const benchDir = path.join(docDir, benchCfg.benchmarkDirName);
         if (fs.existsSync(benchDir) && fs.statSync(benchDir).isDirectory()) {
-          ok = fs.readdirSync(benchDir).some((name) => name.endsWith(".py"));
+          ok = fs.readdirSync(benchDir).some((name) => name.endsWith(".py") || name.endsWith(".ts"));
         }
       }
       if (!ok) {
@@ -144,7 +149,7 @@ export function runEvidenceChecks(
           filePath: doc.filePath,
           line: 1,
           ruleCode: "EVID-BENCHMARK-MISSING",
-          message: `Document declares '${benchCfg.tag}' but its benchmark evidence does not resolve to a Python script and no local benchmark script exists under '${path.posix.dirname(doc.filePath)}/${benchCfg.benchmarkDirName}/'. An empirical claim needs a real, runnable measurement, not just the tag.`,
+          message: `Document declares '${benchCfg.tag}' but its benchmark evidence does not resolve to a Python/TypeScript script and no local benchmark script exists under '${path.posix.dirname(doc.filePath)}/${benchCfg.benchmarkDirName}/'. An empirical claim needs a real, runnable measurement, not just the tag.`,
         });
       }
     }
