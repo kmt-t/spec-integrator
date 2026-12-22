@@ -1,1 +1,0 @@
-"""Consistency quality-gate checks."""

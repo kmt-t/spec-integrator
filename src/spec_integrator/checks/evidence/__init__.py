@@ -1,1 +1,0 @@
-"""Evidence quality-gate checks."""

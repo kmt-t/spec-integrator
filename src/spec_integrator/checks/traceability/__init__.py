@@ -1,1 +1,0 @@
-"""Traceability quality-gate checks."""

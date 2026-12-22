@@ -1,0 +1,29 @@
+{
+  "name": "spec-integrator",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Strict TypeScript document quality, traceability, Mermaid syntax, and LLM judge CLI",
+  "bin": {
+    "spec-integrator": "./src/cli.ts"
+  },
+  "scripts": {
+    "start": "node src/cli.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/*.test.ts"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "jsdom": "latest",
+    "marked": "latest",
+    "mermaid": "latest",
+    "yaml": "latest"
+  },
+  "devDependencies": {
+    "@types/jsdom": "latest",
+    "@types/node": "latest",
+    "typescript": "latest"
+  }
+}
