@@ -3,7 +3,6 @@
 from spec_integrator.db.database import DocAuditDB
 from spec_integrator.models import (
     ConsistencySummary,
-    FormalModelResult,
     JudgeReport,
     JudgeResult,
     KeywordRiskAssessment,
@@ -11,7 +10,6 @@ from spec_integrator.models import (
     ParsedDocument,
     ParsedLink,
     ParsedSection,
-    PropertyResult,
     RiskAssessmentReport,
     SymbolDrift,
     VerificationIssue,
@@ -21,7 +19,6 @@ from spec_integrator.models import (
 __all__ = [
     "ConsistencySummary",
     "DocAuditDB",
-    "FormalModelResult",
     "JudgeReport",
     "JudgeResult",
     "KeywordRiskAssessment",
@@ -29,7 +26,6 @@ __all__ = [
     "ParsedDocument",
     "ParsedLink",
     "ParsedSection",
-    "PropertyResult",
     "RiskAssessmentReport",
     "SymbolDrift",
     "VerificationIssue",

@@ -88,8 +88,6 @@ class LevenshteinTypoCheck(GateCheck):
 
     def check(self, ctx: GateContext) -> list[VerificationIssue]:
         issues: list[VerificationIssue] = []
-        stopwords = set(getattr(ctx.config.terminology, "stopwords", None) or [])
-
         katakana_occs: dict[str, list[tuple[str, int]]] = defaultdict(list)
         english_occs: dict[str, list[tuple[str, int]]] = defaultdict(list)
 
@@ -102,12 +100,10 @@ class LevenshteinTypoCheck(GateCheck):
                 cleaned = re.sub(r"`[^`\n]+`", " ", cleaned)
                 for m in katakana_pat.finditer(cleaned):
                     w = m.group(0)
-                    if w not in stopwords:
-                        katakana_occs[w].append((doc.file_path, sec.line_start))
+                    katakana_occs[w].append((doc.file_path, sec.line_start))
                 for m in english_pat.finditer(cleaned):
                     w = m.group(0)
-                    lower = w.lower()
-                    if lower not in stopwords and not w.isupper():
+                    if not w.isupper():
                         english_occs[w].append((doc.file_path, sec.line_start))
 
         # Katakana

@@ -9,14 +9,13 @@ from spec_integrator.application.commands.llm.findings import cmd_llm_findings
 from spec_integrator.application.commands.llm.judge import cmd_llm_judge
 from spec_integrator.application.commands.llm.keyword_review import cmd_llm_keyword_review
 from spec_integrator.application.commands.llm.single_review import cmd_llm_single_review
-from spec_integrator.application.commands.llm.word import cmd_llm_word
 from spec_integrator.document.commands import (
     cmd_build,
     cmd_check_doc,
     cmd_format_doc,
     cmd_next_id,
 )
-from spec_integrator.source.commands import cmd_check_src, cmd_format_src
+from spec_integrator.source.commands import cmd_check_src
 
 CHECKSHEET_BACKENDS = ("cloud", "local", "mock")
 
@@ -33,9 +32,7 @@ def _add_init_subparser(subparsers) -> None:
 
 
 def _add_build_subparser(subparsers) -> None:
-    p = subparsers.add_parser(
-        "build", help="Build document database and TF-IDF keyword/terminology index"
-    )
+    p = subparsers.add_parser("build", help="Build document database and DocGraph index")
     _add_config_arg(p)
     p.add_argument("--clean", action="store_true", help="Clear cache DB and rebuild cleanly")
     p.add_argument("files", nargs="*", help="Optional list of markdown documents to index")
@@ -72,22 +69,8 @@ def _add_check_doc_subparser(subparsers) -> None:
     p.set_defaults(func=cmd_check_doc)
 
 
-def _add_format_src_subparser(subparsers) -> None:
-    p = subparsers.add_parser(
-        "format-src", help="Format source code (Ruff for Python, clang-format for C++)"
-    )
-    _add_config_arg(p)
-    p.add_argument(
-        "-g", "--group", help="Source group to format (cpp, python, concepts, formal, pysim, all)"
-    )
-    p.add_argument("files", nargs="*", help="Optional list of source files to format")
-    p.set_defaults(func=cmd_format_src)
-
-
 def _add_check_src_subparser(subparsers) -> None:
-    p = subparsers.add_parser(
-        "check-src", help="Verify source code (automated gate, language rules, test execution)"
-    )
+    p = subparsers.add_parser("check-src", help="Verify source code with static AST/regex rules")
     _add_config_arg(p)
     p.add_argument(
         "-g", "--group", help="Source group to verify (cpp, python, concepts, formal, pysim, all)"
@@ -136,38 +119,6 @@ def _add_risk_subparser(subparsers) -> None:
         help="Minimum referencing sections required to include a keyword (default: 0).",
     )
     p.set_defaults(func=cmd_risk)
-
-
-def _add_llm_word_subparser(subparsers) -> None:
-    p = subparsers.add_parser(
-        "llm-word",
-        help="Index embeddings, link similar terms, judge variance via LLM, and output report",
-    )
-    _add_config_arg(p)
-    p.add_argument(
-        "--backend",
-        help="LLM backend (configured backend name or mock)",
-    )
-    p.add_argument("--model", help="LLM model name override")
-    p.add_argument("--embedding-model", help="Embedding model name override")
-    p.add_argument(
-        "--threshold",
-        type=float,
-        default=0.80,
-        help="Cosine similarity threshold for term linking (default: 0.80)",
-    )
-    p.add_argument(
-        "--max-pairs",
-        type=int,
-        default=20,
-        help="Max candidate pairs to judge (0 for unlimited).",
-    )
-    p.add_argument(
-        "--quick",
-        action="store_true",
-        help="Skip LLM variance judgment; missing embeddings may still call the configured API",
-    )
-    p.set_defaults(func=cmd_llm_word)
 
 
 def _add_llm_single_review_subparser(subparsers) -> None:
@@ -363,7 +314,7 @@ def _add_llm_findings_subparser(subparsers) -> None:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="spec-integrator",
-        description="Universal Document Quality, Traceability, Formal Verification & LLM Judge Tool",
+        description="Universal Document Quality, Traceability & LLM Judge Tool",
     )
     subparsers = parser.add_subparsers(dest="subcommand", help="Available subcommands")
     builders = (
@@ -372,11 +323,9 @@ def build_parser() -> argparse.ArgumentParser:
         _add_format_doc_subparser,
         _add_next_id_subparser,
         _add_check_doc_subparser,
-        _add_format_src_subparser,
         _add_check_src_subparser,
         _add_graph_subparser,
         _add_risk_subparser,
-        _add_llm_word_subparser,
         _add_llm_single_review_subparser,
         _add_llm_keyword_review_subparser,
         _add_llm_judge_subparser,

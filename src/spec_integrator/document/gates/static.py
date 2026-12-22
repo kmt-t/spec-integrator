@@ -5,10 +5,8 @@ from pathlib import Path
 from spec_integrator.checks.format.broken_anchor import BrokenAnchorCheck
 from spec_integrator.checks.format.broken_link import BrokenLinkCheck
 from spec_integrator.checks.format.file_link import FileLinkFormatCheck
-from spec_integrator.checks.format.invalid_mermaid import MermaidSyntaxCheck
 from spec_integrator.checks.format.typo import LevenshteinTypoCheck
 from spec_integrator.checks.hierarchy.hierarchy import HierarchyCheck
-from spec_integrator.checks.readability.prose_readability import ProseReadabilityCheck
 from spec_integrator.checks.traceability.traceability import TraceabilityCheck
 from spec_integrator.config import Config
 from spec_integrator.gates.base import GateContext
@@ -29,11 +27,9 @@ class StaticGate:
                 BrokenLinkCheck(),
                 BrokenAnchorCheck(),
                 FileLinkFormatCheck(),
-                MermaidSyntaxCheck(),
                 LevenshteinTypoCheck(),
                 TraceabilityCheck(),
                 HierarchyCheck(),
-                ProseReadabilityCheck(),
             ]
         )
 

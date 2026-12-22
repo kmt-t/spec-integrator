@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING, Any
 
 from spec_integrator.config import Config
 from spec_integrator.models import (
-    FormalModelResult,
     ParsedDocument,
     VerificationIssue,
     WITFileResult,
@@ -27,7 +26,6 @@ class GateContext:
     docs_root: Path
     config: Config
     db: DocAuditDB | None = None
-    formal_results: list[FormalModelResult] | None = None
     wit_results: list[WITFileResult] | None = None
     extra: dict[str, Any] = field(default_factory=dict)
 
@@ -46,7 +44,7 @@ class GateCheck(ABC):
 
     rule_code: str
     name: str  # 正規化名: 「〔対象〕の〔問題種別〕」（例: "リンク先の欠落"）
-    gate: str  # "Format", "Formal", "Evidence", "Obligation", "Consistency"
+    gate: str  # "Format", "Evidence", "Obligation", "Consistency"
     severity: str = "ERROR"  # "ERROR" | "WARNING"
     description: str = ""
 

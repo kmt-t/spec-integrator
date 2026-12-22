@@ -17,7 +17,7 @@ from spec_integrator.checks.evidence.tag_undeclared import (
 from spec_integrator.config import Config
 from spec_integrator.gates.base import GateContext
 from spec_integrator.gates.runner import GateRunner
-from spec_integrator.models import FormalModelResult, ParsedDocument, VerificationIssue
+from spec_integrator.models import ParsedDocument, VerificationIssue
 
 __all__ = ["EvidenceGate"]
 
@@ -40,7 +40,6 @@ class EvidenceGate:
         self,
         documents: list[ParsedDocument],
         docs_root: Path,
-        formal_results: list[FormalModelResult] | None = None,
         wit_results: list | None = None,
     ) -> list[VerificationIssue]:
         if not self.config.evidence.enabled:
@@ -50,7 +49,6 @@ class EvidenceGate:
             graph=None,
             docs_root=docs_root,
             config=self.config,
-            formal_results=formal_results,
             wit_results=wit_results,
         )
         return self.runner.run(ctx)

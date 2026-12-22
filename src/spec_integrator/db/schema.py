@@ -106,18 +106,7 @@ class DatabaseSchema:
                 CREATE INDEX IF NOT EXISTS idx_identifier_references_lookup
                 ON identifier_references (family, identifier)
             """)
-            # 6. formal_models
-            self.conn.execute("""
-                CREATE TABLE IF NOT EXISTS formal_models (
-                    component TEXT PRIMARY KEY,
-                    model_path TEXT,
-                    framework TEXT,
-                    status TEXT,
-                    details TEXT,
-                    checked_at TEXT
-                )
-            """)
-            # 7. wit_files
+            # 6. wit_files
             self.conn.execute("""
                 CREATE TABLE IF NOT EXISTS wit_files (
                     component TEXT PRIMARY KEY,
@@ -232,86 +221,6 @@ class DatabaseSchema:
                     PRIMARY KEY (run_type, file_path)
                 )
             """)
-            # 16. term_keywords
-            self.conn.execute("""
-                CREATE TABLE IF NOT EXISTS term_keywords (
-                    term TEXT PRIMARY KEY,
-                    category TEXT,
-                    df INTEGER,
-                    total_occurrences INTEGER,
-                    tf_idf_score REAL,
-                    occurrences_json TEXT,
-                    updated_at TEXT
-                )
-            """)
-            # 18. term_embeddings
-            self.conn.execute("""
-                CREATE TABLE IF NOT EXISTS term_embeddings (
-                    term TEXT,
-                    embedding_json TEXT,
-                    model TEXT,
-                    updated_at TEXT,
-                    PRIMARY KEY (term, model)
-                )
-            """)
-            # 19. term_similarities
-            self.conn.execute("""
-                CREATE TABLE IF NOT EXISTS term_similarities (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    term_a TEXT,
-                    term_b TEXT,
-                    similarity REAL,
-                    status TEXT DEFAULT 'pending',
-                    created_at TEXT,
-                    UNIQUE(term_a, term_b)
-                )
-            """)
-            # 20. term_variance_judgments
-            self.conn.execute("""
-                CREATE TABLE IF NOT EXISTS term_variance_judgments (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    term_a TEXT,
-                    term_b TEXT,
-                    file_a TEXT,
-                    file_b TEXT,
-                    line_a INTEGER,
-                    line_b INTEGER,
-                    is_variance INTEGER,
-                    confidence REAL,
-                    preferred_term TEXT,
-                    reason TEXT,
-                    judged_at TEXT,
-                    backend TEXT NOT NULL DEFAULT 'cloud',
-                    UNIQUE(term_a, term_b, file_a, file_b, backend)
-                )
-            """)
-            # 21. section_embeddings
-            self.conn.execute("""
-                CREATE TABLE IF NOT EXISTS section_embeddings (
-                    section_id TEXT,
-                    file_path TEXT,
-                    heading TEXT,
-                    content_hash TEXT,
-                    embedding_json TEXT,
-                    model TEXT,
-                    updated_at TEXT,
-                    PRIMARY KEY (section_id, model)
-                )
-            """)
-            # 22. section_similarities
-            self.conn.execute("""
-                CREATE TABLE IF NOT EXISTS section_similarities (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    section_a TEXT,
-                    section_b TEXT,
-                    file_a TEXT,
-                    file_b TEXT,
-                    similarity REAL,
-                    model TEXT,
-                    created_at TEXT,
-                    UNIQUE(section_a, section_b, model)
-                )
-            """)
 
     def _migrate_reason_columns(self) -> None:
         """Add reason column to LLM judgment tables when opening legacy databases."""
@@ -330,59 +239,3 @@ class DatabaseSchema:
                     self.conn.execute(
                         f"ALTER TABLE {table} ADD COLUMN reason TEXT NOT NULL DEFAULT ''"
                     )
-
-    def _migrate_term_variance_backend_key(self) -> None:
-        """Preserve per-backend term judgments when upgrading legacy databases."""
-        table = "term_variance_judgments"
-        columns = {
-            str(row["name"]) for row in self.conn.execute(f"PRAGMA table_info({table})").fetchall()
-        }
-        if "backend" not in columns:
-            with self.conn:
-                self.conn.execute(
-                    f"ALTER TABLE {table} ADD COLUMN backend TEXT NOT NULL DEFAULT 'cloud'"
-                )
-
-        unique_column_sets: set[frozenset[str]] = set()
-        indexes = self.conn.execute(f"PRAGMA index_list({table})").fetchall()
-        for index in indexes:
-            if not index["unique"]:
-                continue
-            index_name = str(index["name"])
-            index_columns = self.conn.execute(f"PRAGMA index_info('{index_name}')").fetchall()
-            unique_column_sets.add(frozenset(str(column["name"]) for column in index_columns))
-
-        backend_key = frozenset({"term_a", "term_b", "file_a", "file_b", "backend"})
-        legacy_key = frozenset({"term_a", "term_b", "file_a", "file_b"})
-        if backend_key in unique_column_sets and legacy_key not in unique_column_sets:
-            return
-
-        with self.conn:
-            self.conn.execute("""
-                CREATE TABLE term_variance_judgments_backend (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    term_a TEXT,
-                    term_b TEXT,
-                    file_a TEXT,
-                    file_b TEXT,
-                    line_a INTEGER,
-                    line_b INTEGER,
-                    is_variance INTEGER,
-                    confidence REAL,
-                    preferred_term TEXT,
-                    reason TEXT,
-                    judged_at TEXT,
-                    backend TEXT NOT NULL DEFAULT 'cloud',
-                    UNIQUE(term_a, term_b, file_a, file_b, backend)
-                )
-            """)
-            self.conn.execute(f"""
-                INSERT INTO term_variance_judgments_backend
-                    (id, term_a, term_b, file_a, file_b, line_a, line_b, is_variance,
-                     confidence, preferred_term, reason, judged_at, backend)
-                SELECT id, term_a, term_b, file_a, file_b, line_a, line_b, is_variance,
-                       confidence, preferred_term, reason, judged_at, COALESCE(backend, 'cloud')
-                FROM {table}
-            """)
-            self.conn.execute(f"DROP TABLE {table}")
-            self.conn.execute(f"ALTER TABLE term_variance_judgments_backend RENAME TO {table}")

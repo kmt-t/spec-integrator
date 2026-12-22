@@ -12,7 +12,7 @@ from spec_integrator.document.identifier_index import next_identifier
 
 
 def cmd_build(args) -> None:
-    """Build the document database and terminology index."""
+    """Build the document database and DocGraph index."""
     config = Config.load(args.config)
     log_banner(f"Spec-Integrator: Building Document Database [{config.project.name}]")
     document = DocumentService(config)
@@ -21,9 +21,6 @@ def cmd_build(args) -> None:
         file_paths=getattr(args, "files", None),
     )
     _log(f"✔ Parsed {len(workspace.documents)} document(s), {len(workspace.graph.nodes)} node(s).")
-    _log("Extracting terminology & keywords via TF-IDF...")
-    terms_count = document.build_terms(workspace)
-    _log(f"✔ Extracted and indexed {terms_count} terms via TF-IDF.")
 
     workspace.db.close()
     _log("=" * 80)
@@ -52,7 +49,7 @@ def cmd_next_id(args) -> None:
 
 
 def cmd_check_doc(args) -> None:
-    """Run all document quality gates, including prose readability."""
+    """Run all document quality gates."""
     config = Config.load(args.config)
     log_banner(f"Spec-Integrator: Document Verification Pipeline [{config.project.name}]")
     document = DocumentService(config)

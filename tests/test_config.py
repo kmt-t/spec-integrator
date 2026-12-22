@@ -100,24 +100,6 @@ def test_pysim_source_gate_config_matches_revised_rule_set() -> None:
     ]
 
 
-def test_config_loads_prose_readability_thresholds(tmp_path: Path) -> None:
-    cfg_file = tmp_path / "spec-integrator.yaml"
-    cfg_file.write_text(
-        """prose_readability:
-  max_sentence_characters: 120
-  complex_sentence_min_characters: 80
-  min_clause_links: 4
-""",
-        encoding="utf-8",
-    )
-
-    config = Config.load(cfg_file)
-
-    assert config.prose_readability.max_sentence_characters == 120
-    assert config.prose_readability.complex_sentence_min_characters == 80
-    assert config.prose_readability.min_clause_links == 4
-
-
 def test_config_exclude_patterns(tmp_path):
     yaml_content = """version: "1.0"
 project:
@@ -135,26 +117,3 @@ project:
     assert cfg.is_excluded("FORMAT.md")
     assert cfg.is_excluded("templates/custom_spec.md")
     assert not cfg.is_excluded("components/tier1_core/os_coos.md")
-
-
-def test_config_loads_pysim_import_tiers(tmp_path: Path) -> None:
-    cfg_file = tmp_path / "spec-integrator.yaml"
-    cfg_file.write_text(
-        """pysim_imports:
-  root: experiments/pysim
-  tiers:
-    - tier: 1
-      paths: [tier1_core/**/*.py]
-    - tier: 2
-      paths: [tier2_runtime/**/*.py]
-""",
-        encoding="utf-8",
-    )
-
-    cfg = Config.load(cfg_file)
-
-    assert cfg.pysim_imports.root == "experiments/pysim"
-    assert [(item.tier, item.paths) for item in cfg.pysim_imports.tiers] == [
-        (1, ["tier1_core/**/*.py"]),
-        (2, ["tier2_runtime/**/*.py"]),
-    ]

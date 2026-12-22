@@ -6,7 +6,6 @@ from spec_integrator.config import Config
 from spec_integrator.db import DocAuditDB
 from spec_integrator.graph import Graph
 from spec_integrator.models import (
-    FormalModelResult,
     ParsedDocument,
     VerificationIssue,
     WITFileResult,
@@ -24,7 +23,6 @@ class Reporter:
         documents: list[ParsedDocument],
         graph: Graph,
         issues: list[VerificationIssue],
-        formal_results: list[FormalModelResult],
         wit_results: list[WITFileResult],
         out_path: Path,
         obligation_summary=None,
@@ -35,10 +33,6 @@ class Reporter:
         total_docs = len(documents)
         total_sections = sum(len(d.sections) for d in documents)
         total_keywords = len([n for n in graph.nodes.values() if n.type == "item"])
-        # Count *distinct* model scripts. A single model shared by several documents
-        # must never be reported as several proofs.
-        distinct_models = {r.model_file for r in formal_results}
-        passing_models = {r.model_file for r in formal_results if r.status == "PASS"}
         total_wits = len(wit_results)
         errors = [i for i in issues if i.severity == "ERROR"]
         warnings = [i for i in issues if i.severity == "WARNING"]
@@ -58,8 +52,6 @@ class Reporter:
         lines.append(f"| Total Documents | {total_docs} |")
         lines.append(f"| Total Sections | {total_sections} |")
         lines.append(f"| Total Keywords / Entities | {total_keywords} |")
-        lines.append(f"| Formal Models (distinct scripts) | {len(distinct_models)} |")
-        lines.append(f"| Formal Models Passing Audit | {len(passing_models)} |")
         lines.append(f"| WIT Interface Files | {total_wits} |")
         if obligation_summary is not None:
             lines.append(f"| Verification Obligations Demanded | {obligation_summary.demanded} |")
@@ -73,13 +65,11 @@ class Reporter:
             "Format",
             "Traceability",
             "Hierarchy",
-            "Formal",
             "WIT",
             "Evidence",
             "Obligation",
             "Consistency",
             "Identifier",
-            "SemanticTopic",
         ]
         lines.append("### Quality Gate Status\n")
         lines.append("| Gate | Status | Issues |")
@@ -93,7 +83,7 @@ class Reporter:
         lines.append("## 2. Issues & Violations\n")
         if not issues:
             lines.append(
-                "✨ No issues detected. All specification rules, hierarchy boundaries, formal models, and WIT interfaces are valid.\n"
+                "✨ No issues detected. All specification rules, hierarchy boundaries, and WIT interfaces are valid.\n"
             )
         else:
             lines.append("| Severity | Gate | Location | Rule | Message |")
@@ -104,32 +94,6 @@ class Reporter:
                     f"| **{issue.severity}** | {issue.gate} | {loc} | `{issue.rule_code}` | {issue.message} |"
                 )
             lines.append("")
-
-        # 5. Formal Verification Details
-        if formal_results:
-            lines.append("## 3. Formal Verification Results (pyModelChecking)\n")
-            lines.append("| Component | Model Script | Backs | Status | Details |")
-            lines.append("| :--- | :--- | :--- | :--- | :--- |")
-            for r in formal_results:
-                st = "🟢 PASS" if r.status == "PASS" else f"🔴 {r.status}"
-                backs = "<br>".join(f"`{b}`" for b in r.backing_documents) or "*(none)*"
-                lines.append(
-                    f"| `{r.component}` | `{r.model_file}` | {backs} | {st} | {r.details} |"
-                )
-            lines.append("")
-            audited = [r for r in formal_results if r.properties]
-            if audited:
-                lines.append("### 3.1 Property-level Audit\n")
-                lines.append("| Model | Property | Kind | Result | Detail |")
-                lines.append("| :--- | :--- | :--- | :--- | :--- |")
-                for r in audited:
-                    for p in r.properties:
-                        icon = {"PASS": "🟢", "VACUOUS": "🟠", "FAIL": "🔴"}.get(p.status, "🔴")
-                        lines.append(
-                            f"| `{r.model_file}` | {p.name} | {p.kind} | "
-                            f"{icon} {p.status} | {p.details} |"
-                        )
-                lines.append("")
 
         # 5b. Verification Obligations
         if obligation_summary is not None:

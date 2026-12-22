@@ -9,23 +9,10 @@ from spec_integrator.config import Config
 from spec_integrator.source import SourceService
 
 
-def cmd_format_src(args) -> None:
-    """Format source files with the configured source formatters."""
-    config = Config.load(args.config)
-    log_banner("Spec-Integrator: Source Formatter")
-
-    total_formatted = SourceService(config).format(
-        group=getattr(args, "group", None),
-        file_paths=getattr(args, "files", None),
-    )
-    _log(f"✔ Source formatting complete: {total_formatted} file(s).")
-    sys.exit(0)
-
-
 def cmd_check_src(args) -> None:
-    """Verify source files against language and automated gate rules."""
+    """Verify source files against static language and rule checks."""
     config = Config.load(args.config)
-    log_banner("Spec-Integrator: Source Verification (Automated Gate & Language Rules)")
+    log_banner("Spec-Integrator: Source Verification (Static Rules)")
 
     has_errors = False
     total_issues = 0
@@ -53,4 +40,4 @@ def cmd_check_src(args) -> None:
     sys.exit(0)
 
 
-__all__ = ["cmd_check_src", "cmd_format_src"]
+__all__ = ["cmd_check_src"]

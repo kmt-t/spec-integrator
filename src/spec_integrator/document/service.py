@@ -7,29 +7,24 @@ from spec_integrator.config import Config
 from spec_integrator.document.gates import (
     ConsistencyGate,
     EvidenceGate,
-    FormalGate,
     IdentifierGate,
     ObligationGate,
-    SectionTopicGate,
     StaticGate,
     WITGate,
 )
 from spec_integrator.document.workspace import DocumentWorkspace, load_workspace
 from spec_integrator.models import (
     ConsistencySummary,
-    FormalModelResult,
     ObligationSummary,
     VerificationIssue,
     WITFileResult,
 )
 from spec_integrator.reporter import Reporter
-from spec_integrator.terminology import TermExtractor, TermVarianceJudge
 
 
 @dataclass
 class DocumentCheckResult:
     issues: list[VerificationIssue]
-    formal_results: list[FormalModelResult]
     wit_results: list[WITFileResult]
     obligation_summary: ObligationSummary
     consistency_summary: ConsistencySummary
@@ -60,18 +55,6 @@ class DocumentService:
         issues = StaticGate(self.config).verify(
             workspace.documents, workspace.graph, workspace.docs_root
         )
-        formal_issues, formal_results = FormalGate(self.config).verify_documents(
-            workspace.documents, workspace.docs_root
-        )
-        issues.extend(formal_issues)
-        for result in formal_results:
-            workspace.db.insert_formal_model(
-                result.component,
-                result.model_file,
-                "pymodelchecking",
-                result.status,
-                result.details,
-            )
         wit_issues, wit_results = WITGate(self.config).verify_documents(
             workspace.documents, workspace.docs_root
         )
@@ -89,7 +72,6 @@ class DocumentService:
             EvidenceGate(self.config).verify(
                 workspace.documents,
                 workspace.docs_root,
-                formal_results,
                 wit_results,
             )
         )
@@ -104,24 +86,12 @@ class DocumentService:
         if self.config.identifiers.enabled:
             issues.extend(IdentifierGate(self.config).verify(workspace.db))
 
-        if getattr(self.config.terminology, "enabled", True):
-            issues.extend(
-                TermVarianceJudge(self.config).generate_verification_issues(
-                    workspace.db,
-                    min_confidence=self.config.terminology.confidence_threshold,
-                    backend=self.config.llm_judge.default_backend,
-                )
-            )
-        if getattr(self.config.semantic_topic, "enabled", True):
-            issues.extend(SectionTopicGate(self.config).verify(workspace.db))
-
         workspace.db.replace_verification_issues(issues)
         workspace.db.commit()
         Reporter(self.config).generate_markdown_report(
             workspace.documents,
             workspace.graph,
             issues,
-            formal_results,
             wit_results,
             report_path,
             obligation_summary=obligation_summary,
@@ -130,15 +100,10 @@ class DocumentService:
         )
         return DocumentCheckResult(
             issues,
-            formal_results,
             wit_results,
             obligation_summary,
             consistency_summary,
         )
-
-    def build_terms(self, workspace: DocumentWorkspace) -> int:
-        """Extract and persist document terminology for the build command."""
-        return TermExtractor(self.config).extract_and_save(workspace.documents, workspace.db)
 
     def format(
         self,

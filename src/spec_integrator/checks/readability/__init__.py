@@ -1,1 +1,0 @@
-"""Readability quality-gate checks."""

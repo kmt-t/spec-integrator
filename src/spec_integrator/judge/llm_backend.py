@@ -5,7 +5,6 @@ import os
 import re
 import time
 
-import ollama
 import requests
 
 from spec_integrator.config import SUPPORTED_LLM_PROTOCOLS, Config, LLMBackendConfig
@@ -53,46 +52,6 @@ def get_backend_protocol(config: Config, backend: str) -> str:
 def get_backend_label(backend: str) -> str:
     """Return a display label for a backend name."""
     return BACKEND_LABELS.get(backend, backend)
-
-
-def call_ollama_embeddings(
-    config: Config,
-    texts: list[str],
-    model: str,
-    batch_size: int = 32,
-) -> list[list[float]]:
-    """Generates embedding vectors through a local Ollama server."""
-    if not texts:
-        return []
-    endpoint = config.embeddings.endpoint
-
-    all_embeddings: list[list[float]] = []
-    with ollama.Client(host=endpoint, timeout=60) as client:
-        for i in range(0, len(texts), batch_size):
-            batch = texts[i : i + batch_size]
-            last_err: Exception | None = None
-            embeddings: list[list[float]] | None = None
-            for attempt in range(RETRIES):
-                try:
-                    response = client.embed(model=model, input=batch)
-                    candidate = getattr(response, "embeddings", None)
-                    if not isinstance(candidate, list) or len(candidate) != len(batch):
-                        raise ValueError(
-                            "Ollama Embeddings API response has an invalid 'embeddings' list"
-                        )
-                    embeddings = candidate
-                    break
-                except Exception as e:
-                    last_err = e
-                    if attempt < RETRIES - 1:
-                        time.sleep(RETRY_SLEEP_SECONDS)
-            if embeddings is None:
-                raise RuntimeError(
-                    f"Failed to fetch Ollama embeddings after {RETRIES} attempts: {last_err}"
-                )
-            all_embeddings.extend(embeddings)
-
-    return all_embeddings
 
 
 def call_system_one(

@@ -1,5 +1,3 @@
-import sys
-
 from spec_integrator.config import Config, KeywordRule, TierConfig
 from spec_integrator.document.gates.static import StaticGate
 from spec_integrator.graph import DocGraphBuilder
@@ -110,69 +108,6 @@ def test_keyword_index_location_without_inline_marker_is_not_a_definition(tmp_pa
 
     assert any(issue.rule_code == "TRACE-UNDEFINED-KEYWORD" for issue in issues)
     assert any(issue.rule_code == "TRACE-INDEX-WITHOUT-DEFINITION" for issue in issues)
-
-
-def test_static_gate_catches_invalid_mermaid(tmp_path):
-    docs_dir = tmp_path / "docs"
-    docs_dir.mkdir()
-    cfg = Config()
-    (docs_dir / "diagram_broken.md").write_text(
-        """# Diagram Doc
-```mermaid
-graph TB
-    subgraph "Layer"
-        Node[Label (with parens unquoted)]
-    end
-    ExtraEnd
-    end
-```
-""",
-        encoding="utf-8",
-    )
-    parser = MarkdownParser(cfg)
-    doc = parser.parse_file(docs_dir / "diagram_broken.md", docs_dir)
-    builder = DocGraphBuilder(cfg)
-    graph = builder.build([doc], docs_dir)
-    gate = StaticGate(cfg)
-    issues = gate.verify([doc], graph, docs_dir)
-    rule_codes = [i.rule_code for i in issues]
-    assert "FMT-INVALID-MERMAID" in rule_codes
-
-
-def test_static_gate_fails_closed_when_mermaidx_is_unavailable(tmp_path, monkeypatch):
-    """
-    A missing mermaidx must not silently wave every diagram through --
-        that would turn 'we validate Mermaid' into a claim nobody is checking.
-    """
-    docs_dir = tmp_path / "docs"
-    docs_dir.mkdir()
-    cfg = Config()
-    (docs_dir / "diagram_broken.md").write_text(
-        """# Diagram Doc
-```mermaid
-graph TB
-    subgraph "Layer"
-        Node[Label (with parens unquoted)]
-    end
-    ExtraEnd
-    end
-```
-""",
-        encoding="utf-8",
-    )
-    parser = MarkdownParser(cfg)
-    doc = parser.parse_file(docs_dir / "diagram_broken.md", docs_dir)
-    builder = DocGraphBuilder(cfg)
-    graph = builder.build([doc], docs_dir)
-    monkeypatch.setitem(sys.modules, "mermaidx", None)  # forces ImportError on `import mermaidx`
-    gate = StaticGate(cfg)
-    issues = gate.verify([doc], graph, docs_dir)
-    rule_codes = [i.rule_code for i in issues]
-    assert "FMT-MERMAID-VALIDATOR-UNAVAILABLE" in rule_codes
-    unavailable = next(i for i in issues if i.rule_code == "FMT-MERMAID-VALIDATOR-UNAVAILABLE")
-    assert unavailable.severity == "ERROR", (
-        "an unvalidatable diagram must fail the gate, not warn and pass"
-    )
 
 
 def test_static_gate_levenshtein_typos(tmp_path):

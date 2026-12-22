@@ -52,16 +52,6 @@ tiers:
     path_pattern: '(architecture|plans)/.*\.md'
     description: "Architecture & Plans"
 
-formal_verification:
-  model_dir_name: "formal"
-  tag: "{VERIFY_FORMAL}"
-  timeout_seconds: 30
-  require_contract: true
-  check_vacuity: true
-  check_reachability: true
-  check_nondeterminism: true
-  min_states: 4
-
 llm_judge:
   tag: "{VERIFY_LLM}"
   default_backend: "local"
@@ -76,15 +66,8 @@ llm_judge:
       requires_api_key: false
       context_window_tokens: 32768
 
-embeddings:
-  endpoint: "http://localhost:11434"
-
-terminology:
-  embedding_model: "qwen3-embedding"
-
 evidence:
   enabled: true
-  metric_severity: "WARNING"
   ignore_artifact_refs: []
 
 obligation:

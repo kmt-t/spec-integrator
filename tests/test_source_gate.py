@@ -2,9 +2,6 @@ from pathlib import Path
 
 from spec_integrator.config import (
     Config,
-    PysimImportConfig,
-    PysimImportTierConfig,
-    SourceCheckRule,
     SourceGroupConfig,
 )
 from spec_integrator.source import SourceIssue
@@ -77,31 +74,6 @@ subprocess.run([sys.executable, "-c", script])
         ("PY-ASSERT-SIDE-EFFECT", 3),
         ("PY-ASSERT-SIDE-EFFECT", 4),
     ]
-
-
-def test_pysim_assert_check_covers_product_and_qa(tmp_path: Path) -> None:
-    product = tmp_path / "sim" / "core" / "kernel.py"
-    qa = tmp_path / "sim" / "qa" / "test_kernel.py"
-    for file_path in (product, qa):
-        file_path.parent.mkdir(parents=True, exist_ok=True)
-        file_path.write_text("assert queue.enqueue(task)\n", encoding="utf-8")
-    config = Config()
-    config.config_dir = tmp_path
-    config.pysim_imports = PysimImportConfig(
-        root="sim", tiers=[PysimImportTierConfig(tier=1, paths=["core/**/*.py"])]
-    )
-    config.source_verification.groups["python_pysim"] = SourceGroupConfig(
-        include_dirs=["sim"],
-        extensions=[".py"],
-        checks=[SourceCheckRule(id="pysim_assert_side_effects", enabled=True)],
-    )
-    analyzer = SourceAnalyzer(config)
-    result = analyzer.verify_group("python_pysim", [product, qa])
-    assert [(issue.file_path, issue.rule) for issue in result.issues] == [
-        ("sim/core/kernel.py", "PY-ASSERT-SIDE-EFFECT"),
-        ("sim/qa/test_kernel.py", "PY-ASSERT-SIDE-EFFECT"),
-    ]
-    assert len(analyzer.verify_group("python_pysim", [qa]).issues) == 1
 
 
 def test_python_static_checks_ignore_strings_and_docstrings(tmp_path: Path) -> None:
@@ -408,30 +380,6 @@ def test_python_pysim_none_default_fill_exclusion_is_path_configured(
     )
 
     assert issues == []
-
-
-def test_pysim_import_check_uses_configured_file_tiers(tmp_path: Path) -> None:
-    pysim_root = tmp_path / "experiments" / "pysim"
-    (pysim_root / "tier1").mkdir(parents=True)
-    (pysim_root / "tier2").mkdir(parents=True)
-    (pysim_root / "tier1" / "contract.py").write_text(
-        "from implementation import Value\n", encoding="utf-8"
-    )
-    (pysim_root / "tier2" / "implementation.py").write_text("class Value: pass\n", encoding="utf-8")
-
-    config = Config()
-    config.config_dir = tmp_path
-    config.pysim_imports = PysimImportConfig(
-        root="experiments/pysim",
-        tiers=[
-            PysimImportTierConfig(tier=1, paths=["tier1/*.py"]),
-            PysimImportTierConfig(tier=2, paths=["tier2/*.py"]),
-        ],
-    )
-
-    issues = SourceAnalyzer(config)._check_pysim_imports("python_pysim")
-
-    assert [(issue.rule, issue.line) for issue in issues] == [("PYSIM-IMPORT-DIRECTION", 1)]
 
 
 def test_static_checks_distinguish_callable_annotations_and_type_subscripts(tmp_path: Path) -> None:

@@ -1,14 +1,10 @@
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 from spec_integrator.application.commands.core import cmd_init
-from spec_integrator.application.commands.llm import word as word_command
 from spec_integrator.db import DocAuditDB
 from spec_integrator.document.commands import cmd_build, cmd_check_doc, cmd_format_doc
-from spec_integrator.source.commands import cmd_check_src, cmd_format_src
-
-cmd_llm_word = word_command.cmd_llm_word
+from spec_integrator.source.commands import cmd_check_src
 
 
 class ArgsCheckDoc:
@@ -165,8 +161,8 @@ def test_cli_build(tmp_path, monkeypatch):
 
     cfg = Config.load(tmp_path / "spec-integrator.yaml")
     db = DocAuditDB(cfg.get_db_path())
-    terms = db.get_all_term_keywords()
-    assert len(terms) > 0
+    docs = db.get_all_documents()
+    assert len(docs) == 2
     db.close()
 
 
@@ -185,28 +181,6 @@ def test_cli_format_doc(monkeypatch, tmp_path):
 
     with pytest.raises(SystemExit) as exc_info:
         cmd_format_doc(ArgsFormatDoc())
-    assert exc_info.value.code == 0
-
-
-def test_cli_format_src(monkeypatch, tmp_path):
-    import subprocess
-
-    class ArgsFormatSrc:
-        config = "spec-integrator.yaml"
-        group = "all"
-        files = None
-
-    monkeypatch.chdir(tmp_path)
-
-    class ArgsInit:
-        pass
-
-    with pytest.raises(SystemExit):
-        cmd_init(ArgsInit())
-
-    monkeypatch.setattr(subprocess, "run", lambda *a, **kw: None)
-    with pytest.raises(SystemExit) as exc_info:
-        cmd_format_src(ArgsFormatSrc())
     assert exc_info.value.code == 0
 
 
@@ -276,11 +250,6 @@ def test_cli_subparsers_args():
     assert args_check_doc.subcommand == "check-doc"
     assert args_check_doc.report == "custom_report.md"
 
-    args_format_src = parser.parse_args(["format-src", "-g", "python", "file.py"])
-    assert args_format_src.subcommand == "format-src"
-    assert args_format_src.group == "python"
-    assert args_format_src.files == ["file.py"]
-
     args_check_src = parser.parse_args(["check-src", "-g", "cpp", "file.cxx"])
     assert args_check_src.subcommand == "check-src"
     assert args_check_src.group == "cpp"
@@ -290,14 +259,6 @@ def test_cli_subparsers_args():
     assert args_risk.subcommand == "risk"
     assert args_risk.max_keywords == 5
     assert args_risk.exhaustive is True
-
-    args_word = parser.parse_args(
-        ["llm-word", "--quick", "--threshold", "0.85", "--backend", "local"]
-    )
-    assert args_word.subcommand == "llm-word"
-    assert args_word.quick is True
-    assert args_word.threshold == 0.85
-    assert args_word.backend == "local"
 
     args_single = parser.parse_args(["llm-single-review", "--all", "--dry-run"])
     assert args_single.subcommand == "llm-single-review"
@@ -318,7 +279,6 @@ def test_cli_subparsers_args():
 
     for argv in (
         ["risk", "--backend", "strata"],
-        ["llm-word", "--backend", "strata"],
         ["llm-single-review", "--backend", "strata", "--all"],
         ["llm-keyword-review", "--backend", "strata", "--keyword", "JIT"],
         ["llm-judge", "--backend", "strata"],
@@ -326,64 +286,6 @@ def test_cli_subparsers_args():
     ):
         parsed = parser.parse_args(argv)
         assert parsed.backend == "strata"
-
-
-def test_llm_word_report_uses_backend_override_for_stored_variances(monkeypatch, capsys):
-    from spec_integrator.config import Config
-
-    config = Config()
-    config.llm_judge.default_backend = "cloud"
-    db = DocAuditDB(":memory:")
-    for backend, term_a, term_b, reason in (
-        ("cloud", "scheduler", "dispatcher", ""),
-        ("local", "memory manager", "allocator", ""),
-    ):
-        db.insert_term_variance_judgment(
-            term_a=term_a,
-            term_b=term_b,
-            file_a="a.md",
-            file_b="b.md",
-            line_a=1,
-            line_b=2,
-            is_variance=True,
-            confidence=0.86,
-            preferred_term=term_a,
-            reason=reason,
-            backend=backend,
-        )
-
-    monkeypatch.setattr(word_command.Config, "load", lambda _path: config)
-    monkeypatch.setattr(
-        word_command,
-        "_load_and_parse_all",
-        lambda _config: ([], None, db, Path.cwd()),
-    )
-    monkeypatch.setattr(word_command.TermIndexer, "index_embeddings", lambda *_args, **_kwargs: 0)
-    monkeypatch.setattr(
-        word_command.TermIndexer,
-        "compute_and_save_similarities",
-        lambda *_args, **_kwargs: 0,
-    )
-    monkeypatch.setattr(word_command.LevenshteinTypoCheck, "check", lambda *_args: [])
-    args = SimpleNamespace(
-        config="spec-integrator.yaml",
-        backend="local",
-        quick=True,
-        embedding_model="qwen3-embedding",
-        threshold=0.8,
-        max_pairs=20,
-        model=None,
-    )
-
-    with pytest.raises(SystemExit) as exc_info:
-        cmd_llm_word(args)
-
-    assert exc_info.value.code == 0
-    output = capsys.readouterr().out
-    assert "Local backend score" in output
-    assert "memory manager" in output
-    assert "scheduler" not in output
-    assert "Reason:" not in output
 
 
 def test_llm_findings_prints_reason_column_and_protocol_notice(tmp_path, monkeypatch, capsys):

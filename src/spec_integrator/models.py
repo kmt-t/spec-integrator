@@ -13,7 +13,7 @@ from pathlib import Path
 # ---------------------------------------------------------------------------
 @dataclass
 class VerificationIssue:
-    gate: str  # "Format", "Traceability", "Hierarchy", "Formal", "WIT", "Evidence", "Obligation", "Consistency"
+    gate: str  # "Format", "Traceability", "Hierarchy", "WIT", "Evidence", "Obligation", "Consistency", "Identifier"
     severity: str  # "ERROR" or "WARNING"
     file_path: str
     line: int
@@ -96,26 +96,6 @@ class ParsedDocument:
 # ---------------------------------------------------------------------------
 # gate Results
 # ---------------------------------------------------------------------------
-@dataclass
-class PropertyResult:
-    name: str
-    kind: str
-    status: str  # "PASS", "FAIL", "VACUOUS", "INVALID", "REFUTED"
-    details: str = ""
-
-
-@dataclass
-class FormalModelResult:
-    component: str
-    model_file: str
-    status: str  # "PASS", "FAIL", "ERROR", "NOT_FOUND", "NO_CONTRACT", "VACUOUS"
-    details: str = ""
-    invariants: list[dict] = field(default_factory=list)
-    properties: list[PropertyResult] = field(default_factory=list)
-    backing_documents: list[str] = field(default_factory=list)
-    audit: dict = field(default_factory=dict)
-
-
 @dataclass
 class WITFileResult:
     component: str
@@ -268,7 +248,6 @@ class RiskAssessmentReport:
 
 __all__ = [
     "ConsistencySummary",
-    "FormalModelResult",
     "JudgeEvaluation",
     "JudgeReport",
     "JudgeResult",
@@ -277,7 +256,6 @@ __all__ = [
     "ParsedDocument",
     "ParsedLink",
     "ParsedSection",
-    "PropertyResult",
     "RiskAssessmentReport",
     "SymbolDrift",
     "VerificationIssue",

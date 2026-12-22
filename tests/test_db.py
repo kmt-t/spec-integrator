@@ -94,46 +94,6 @@ def test_judge_evaluations_can_be_filtered_by_backend():
     db.close()
 
 
-def test_term_variance_lookups_are_scoped_to_backend():
-    db = DocAuditDB(":memory:")
-    db.insert_term_variance_judgment(
-        term_a="scheduler",
-        term_b="dispatcher",
-        file_a="a.md",
-        file_b="b.md",
-        line_a=1,
-        line_b=2,
-        is_variance=True,
-        confidence=0.8,
-        preferred_term="scheduler",
-        reason="Cloud result",
-        backend="cloud",
-    )
-    db.insert_term_variance_judgment(
-        term_a="scheduler",
-        term_b="dispatcher",
-        file_a="a.md",
-        file_b="b.md",
-        line_a=1,
-        line_b=2,
-        is_variance=True,
-        confidence=0.9,
-        preferred_term="dispatcher",
-        reason="Local result",
-        backend="local",
-    )
-
-    assert db.is_similarity_judged("scheduler", "dispatcher", backend="cloud")
-    assert db.is_similarity_judged("scheduler", "dispatcher", backend="local")
-    assert [row["backend"] for row in db.get_high_confidence_variances(backend="local")] == [
-        "local"
-    ]
-    assert [row["backend"] for row in db.get_high_confidence_variances(backend="cloud")] == [
-        "cloud"
-    ]
-    db.close()
-
-
 def test_clear_all_removes_previous_assessments_and_indexes():
     db = DocAuditDB(":memory:")
     db.replace_risk_assessments(
@@ -166,19 +126,6 @@ def test_clear_all_removes_previous_assessments_and_indexes():
     db.replace_judge_results([judge_result], backend="test")
     db.replace_document_judge_results([judge_result], backend="test")
     db.save_judge_evaluations("llm-single-review", [judge_result], backend="test")
-    db.insert_term_variance_judgment(
-        term_a="scheduler",
-        term_b="dispatcher",
-        file_a="a.md",
-        file_b="b.md",
-        line_a=1,
-        line_b=2,
-        is_variance=True,
-        confidence=0.8,
-        preferred_term="scheduler",
-        reason="Previous assessment",
-        backend="test",
-    )
 
     db.clear_all()
 
@@ -187,71 +134,12 @@ def test_clear_all_removes_previous_assessments_and_indexes():
         "judge_results",
         "document_judge_results",
         "judge_evaluations",
-        "term_variance_judgments",
         "run_metadata",
         "assessed_doc_hashes",
     )
     for table in assessment_tables:
         count = db.conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
         assert count == 0, f"{table} still contains a previous result"
-    db.close()
-
-
-def test_legacy_term_variance_rows_migrate_without_losing_backend_history(tmp_path):
-    db_path = tmp_path / "legacy.sqlite"
-    legacy = sqlite3.connect(db_path)
-    legacy.execute("""
-        CREATE TABLE term_variance_judgments (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            term_a TEXT,
-            term_b TEXT,
-            file_a TEXT,
-            file_b TEXT,
-            line_a INTEGER,
-            line_b INTEGER,
-            is_variance INTEGER,
-            confidence REAL,
-            preferred_term TEXT,
-            reason TEXT,
-            judged_at TEXT,
-            backend TEXT,
-            UNIQUE(term_a, term_b, file_a, file_b)
-        )
-    """)
-    legacy.execute(
-        """
-        INSERT INTO term_variance_judgments
-            (term_a, term_b, file_a, file_b, line_a, line_b, is_variance,
-             confidence, preferred_term, reason, judged_at, backend)
-        VALUES ('scheduler', 'dispatcher', 'a.md', 'b.md', 1, 2, 1,
-                0.8, 'scheduler', 'legacy Cloud row', '2026-01-01T00:00:00+00:00', 'cloud')
-        """
-    )
-    legacy.commit()
-    legacy.close()
-
-    db = DocAuditDB(db_path)
-    assert db.is_similarity_judged("scheduler", "dispatcher", backend="cloud")
-    assert not db.is_similarity_judged("scheduler", "dispatcher", backend="local")
-    db.insert_term_variance_judgment(
-        term_a="scheduler",
-        term_b="dispatcher",
-        file_a="a.md",
-        file_b="b.md",
-        line_a=1,
-        line_b=2,
-        is_variance=False,
-        confidence=0.6,
-        preferred_term="scheduler",
-        reason="Local row",
-        backend="local",
-    )
-    assert db.is_similarity_judged("scheduler", "dispatcher", backend="cloud")
-    assert db.is_similarity_judged("scheduler", "dispatcher", backend="local")
-    assert {row["backend"] for row in db.get_all_term_variance_judgments()} == {
-        "cloud",
-        "local",
-    }
     db.close()
 
 

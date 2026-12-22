@@ -76,20 +76,6 @@ class KeywordRule:
 
 
 @dataclass
-class FormalVerificationConfig:
-    model_dir_name: str = "formal"
-    model_dirs: list[str] = field(default_factory=list)
-    tag: str = "{VERIFY_FORMAL}"
-    timeout_seconds: int = 30
-    require_contract: bool = True  # model must expose build_model() + properties()
-    check_vacuity: bool = True  # safety property whose violation state is unrepresentable => NG
-    check_reachability: bool = True  # states unreachable from S0 => NG
-    check_nondeterminism: bool = True  # single-path model cannot exhibit interleaving => NG
-    min_states: int = 4  # models smaller than this cannot back a concurrency claim
-    check_guard_effectiveness: bool = True
-
-
-@dataclass
 class EvidenceConfig:
     """Evidence Gate: ensures referenced verification artifacts exist."""
 
@@ -228,134 +214,11 @@ class LLMJudgeConfig:
 
 
 @dataclass
-class EmbeddingConfig:
-    """Ollama endpoint shared by terminology and section embeddings."""
-
-    endpoint: str = "http://localhost:11434"
-
-
-@dataclass
 class ProjectConfig:
     name: str = "Spec Project"
     docs_root: str = "docs"
     cache_db: str = ".spec-integrator/doc_cache.db"
     exclude_patterns: list[str] = field(default_factory=lambda: ["**/FORMAT.md", "FORMAT.md"])
-
-
-DEFAULT_STOPWORDS = [
-    "これ",
-    "それ",
-    "あれ",
-    "どれ",
-    "ため",
-    "よう",
-    "こと",
-    "もの",
-    "場合",
-    "以下",
-    "以上",
-    "各",
-    "等",
-    "および",
-    "または",
-    "また",
-    "について",
-    "による",
-    "における",
-    "など",
-    "あり",
-    "ある",
-    "する",
-    "され",
-    "れる",
-    "行い",
-    "行う",
-    "定義",
-    "参照",
-    "仕様",
-    "設計",
-    "機能",
-    "概要",
-    "項目",
-    "詳細",
-    "注意",
-    "目的",
-    "構成",
-    "一覧",
-    "全体",
-    "本ドキュメント",
-    "ドキュメント",
-    "ファイル",
-    "セクション",
-    "true",
-    "false",
-    "none",
-    "null",
-    "type",
-    "name",
-    "desc",
-    "note",
-    "図",
-    "表",
-    "値",
-    "型",
-    "例",
-    "下記",
-    "上記",
-    "必須",
-    "任意",
-    "要求",
-    "実装",
-    "確認",
-    "検証",
-    "管理",
-    "処理",
-    "方式",
-    "状態",
-]
-
-
-@dataclass
-class TerminologyConfig:
-    """Configuration for terminology variance detection."""
-
-    enabled: bool = True
-    embedding_model: str = "qwen3-embedding"
-    similarity_threshold: float = 0.90
-    confidence_threshold: float = 0.70
-    max_terms: int = 500
-    stopwords: list[str] = field(default_factory=lambda: list(DEFAULT_STOPWORDS))
-
-
-@dataclass
-class SemanticTopicConfig:
-    """Configuration for semantic section topic embedding and duplicate/unlinked detection."""
-
-    enabled: bool = True
-    similarity_threshold: float = 0.80
-    unlinked_warning_threshold: float = 0.82
-    duplicate_warning_threshold: float = 0.90
-    embedding_model: str = "qwen3-embedding"
-    batch_size: int = 16
-    max_pairs: int = 1000
-
-
-@dataclass
-class ProseReadabilityConfig:
-    """Thresholds for warning-only Japanese prose readability checks."""
-
-    max_sentence_characters: int = 100
-    complex_sentence_min_characters: int = 90
-    min_clause_links: int = 4
-
-    def __post_init__(self) -> None:
-        for name, value in (
-            ("max_sentence_characters", self.max_sentence_characters),
-            ("complex_sentence_min_characters", self.complex_sentence_min_characters),
-            ("min_clause_links", self.min_clause_links),
-        ):
-            if type(value) is not int or value < 1:
-                raise ValueError(f"prose_readability.{name} must be a positive integer")
 
 
 @dataclass
@@ -384,119 +247,15 @@ class SourceGroupConfig:
     exclude_paths: list[str] = field(default_factory=list)
     extensions: list[str] = field(default_factory=list)
     patterns: list[str] = field(default_factory=list)
-    formatters: list[str] = field(default_factory=list)
     checks: list[SourceCheckRule] = field(default_factory=list)
 
 
 @dataclass
-class ComplexityTargetConfig:
-    """File scope for one configured source group's complexity check."""
-
-    include_paths: list[str] = field(default_factory=list)
-    exclude_paths: list[str] = field(default_factory=list)
-    extensions: list[str] = field(default_factory=list)
-
-    def __post_init__(self) -> None:
-        for name, values in (
-            ("include_paths", self.include_paths),
-            ("exclude_paths", self.exclude_paths),
-            ("extensions", self.extensions),
-        ):
-            if not isinstance(values, list) or not all(
-                isinstance(value, str) and value for value in values
-            ):
-                raise ValueError(f"source_verification.complexity target {name} must be strings")
-        if not self.include_paths:
-            raise ValueError("source_verification.complexity targets require include_paths")
-        if not self.extensions:
-            raise ValueError("source_verification.complexity targets require extensions")
-
-
-@dataclass
-class ComplexityAllowlistEntry:
-    """Baseline and follow-up request for one existing over-limit function."""
-
-    group: str = ""
-    file: str = ""
-    function: str = ""
-    line: int = 0
-    ccn: int = 0
-    nloc: int | None = None
-    plan_req: str = ""
-
-    def __post_init__(self) -> None:
-        for name, value in (
-            ("group", self.group),
-            ("file", self.file),
-            ("function", self.function),
-            ("plan_req", self.plan_req),
-        ):
-            if not isinstance(value, str) or not value:
-                raise ValueError(f"complexity allowlist {name} must be a non-empty string")
-        if type(self.line) is not int or self.line < 1:
-            raise ValueError("complexity allowlist line must be a positive integer")
-        if type(self.ccn) is not int or self.ccn < 1:
-            raise ValueError("complexity allowlist ccn must be a positive integer")
-        if self.nloc is not None and (type(self.nloc) is not int or self.nloc < 1):
-            raise ValueError("complexity allowlist nloc must be a positive integer")
-        if Path(self.file).is_absolute() or ".." in Path(self.file).parts:
-            raise ValueError("complexity allowlist file must be project-relative")
-        if not re.fullmatch(r"REQ-[0-9]{3}", self.plan_req):
-            raise ValueError("complexity allowlist plan_req must use REQ-NNN format")
-
-
-@dataclass
-class ComplexityConfig:
-    """Threshold, source scopes, and single-source ratchet entries for lizard."""
-
-    threshold: int | None = None
-    nloc_threshold: int | None = None
-    targets: dict[str, ComplexityTargetConfig] = field(default_factory=dict)
-    allowlist: list[ComplexityAllowlistEntry] = field(default_factory=list)
-
-    def __post_init__(self) -> None:
-        if self.threshold is not None and (type(self.threshold) is not int or self.threshold < 1):
-            raise ValueError("source_verification.complexity.threshold must be a positive integer")
-        if self.nloc_threshold is not None and (
-            type(self.nloc_threshold) is not int or self.nloc_threshold < 1
-        ):
-            raise ValueError(
-                "source_verification.complexity.nloc_threshold must be a positive integer"
-            )
-        identities = [
-            (entry.group, entry.file, entry.function, entry.line) for entry in self.allowlist
-        ]
-        if len(identities) != len(set(identities)):
-            raise ValueError(
-                "complexity allowlist entries must have unique group/file/function/line"
-            )
-
-
-@dataclass
 class SourceVerificationConfig:
-    """Configuration for source code formatting and verification."""
+    """Configuration for source code verification."""
 
     enabled: bool = True
     groups: dict[str, SourceGroupConfig] = field(default_factory=dict)
-    complexity: ComplexityConfig = field(default_factory=ComplexityConfig)
-
-
-@dataclass
-class PysimImportTierConfig:
-    """Tier assignment for pysim product source files."""
-
-    tier: int
-    paths: list[str] = field(default_factory=list)
-    exclude: list[str] = field(default_factory=list)
-
-
-@dataclass
-class PysimImportConfig:
-    """Configuration for the pysim import dependency check."""
-
-    enabled: bool = True
-    root: str = "experiments/pysim"
-    tiers: list[PysimImportTierConfig] = field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -509,22 +268,16 @@ class Config:
     tiers: list[TierConfig] = field(default_factory=list)
     keywords: dict[str, KeywordRule] = field(default_factory=dict)
     keyword_registry_sources: dict[str, str | None] = field(default_factory=dict)
-    formal_verification: FormalVerificationConfig = field(default_factory=FormalVerificationConfig)
     wit_verification: WITVerificationConfig = field(default_factory=WITVerificationConfig)
     benchmark_verification: BenchmarkVerificationConfig = field(
         default_factory=BenchmarkVerificationConfig
     )
     llm_judge: LLMJudgeConfig = field(default_factory=LLMJudgeConfig)
-    embeddings: EmbeddingConfig = field(default_factory=EmbeddingConfig)
     evidence: EvidenceConfig = field(default_factory=EvidenceConfig)
     obligation: ObligationConfig = field(default_factory=ObligationConfig)
     consistency: ConsistencyConfig = field(default_factory=ConsistencyConfig)
     identifiers: IdentifierConfig = field(default_factory=IdentifierConfig)
-    terminology: TerminologyConfig = field(default_factory=TerminologyConfig)
-    semantic_topic: SemanticTopicConfig = field(default_factory=SemanticTopicConfig)
-    prose_readability: ProseReadabilityConfig = field(default_factory=ProseReadabilityConfig)
     source_verification: SourceVerificationConfig = field(default_factory=SourceVerificationConfig)
-    pysim_imports: PysimImportConfig = field(default_factory=PysimImportConfig)
     config_dir: Path = field(default_factory=Path.cwd)
 
     def is_excluded(self, file_path: str | Path, docs_root: Path | None = None) -> bool:
@@ -642,63 +395,9 @@ class Config:
                 g_val_copy = dict(g_val)
                 g_val_copy["checks"] = parsed_checks
                 parsed_groups[g_name] = _load_dataclass_from_dict(SourceGroupConfig, g_val_copy)
-        complexity_raw = source_verif_raw.get("complexity") or {}
-        if not isinstance(complexity_raw, dict):
-            raise ValueError("source_verification.complexity must be a mapping")
-        targets_raw = complexity_raw.get("targets", {})
-        if not isinstance(targets_raw, dict):
-            raise ValueError("source_verification.complexity.targets must be a mapping")
-        parsed_complexity_targets = {
-            group_name: _load_dataclass_from_dict(ComplexityTargetConfig, target_data)
-            for group_name, target_data in targets_raw.items()
-            if isinstance(target_data, dict)
-        }
-        if len(parsed_complexity_targets) != len(targets_raw):
-            raise ValueError("source_verification.complexity targets must be mappings")
-        allowlist_raw = complexity_raw.get("allowlist", [])
-        if not isinstance(allowlist_raw, list) or not all(
-            isinstance(entry, dict) for entry in allowlist_raw
-        ):
-            raise ValueError("source_verification.complexity.allowlist must be a list of mappings")
-        parsed_complexity_allowlist = [
-            _load_dataclass_from_dict(ComplexityAllowlistEntry, entry) for entry in allowlist_raw
-        ]
-        complexity_config = ComplexityConfig(
-            threshold=complexity_raw.get("threshold"),
-            nloc_threshold=complexity_raw.get("nloc_threshold"),
-            targets=parsed_complexity_targets,
-            allowlist=parsed_complexity_allowlist,
-        )
         source_verification = SourceVerificationConfig(
             enabled=source_verif_raw.get("enabled", True),
             groups=parsed_groups,
-            complexity=complexity_config,
-        )
-
-        # 7. Pysim product import dependency configuration
-        pysim_imports_raw = data.get("pysim_imports") or {}
-        parsed_pysim_tiers: list[PysimImportTierConfig] = []
-        for tier_data in pysim_imports_raw.get("tiers", []):
-            if not isinstance(tier_data, dict):
-                continue
-            tier_value = tier_data.get("tier")
-            if isinstance(tier_value, str) and tier_value.isdigit():
-                tier_value = int(tier_value)
-            if not isinstance(tier_value, int):
-                raise ValueError("pysim_imports.tiers[].tier must be an integer")
-            paths = tier_data.get("paths", [])
-            if not isinstance(paths, list) or not all(isinstance(path, str) for path in paths):
-                raise ValueError("pysim_imports.tiers[].paths must be a list of strings")
-            exclude = tier_data.get("exclude", [])
-            if not isinstance(exclude, list) or not all(isinstance(path, str) for path in exclude):
-                raise ValueError("pysim_imports.tiers[].exclude must be a list of strings")
-            parsed_pysim_tiers.append(
-                PysimImportTierConfig(tier=tier_value, paths=paths, exclude=exclude)
-            )
-        pysim_imports = PysimImportConfig(
-            enabled=bool(pysim_imports_raw.get("enabled", True)),
-            root=str(pysim_imports_raw.get("root", "experiments/pysim")),
-            tiers=parsed_pysim_tiers,
         )
 
         return cls(
@@ -706,9 +405,6 @@ class Config:
             project=project,
             tiers=tiers,
             keywords=keywords,
-            formal_verification=_load_dataclass_from_dict(
-                FormalVerificationConfig, data.get("formal_verification")
-            ),
             wit_verification=_load_dataclass_from_dict(
                 WITVerificationConfig, data.get("wit_verification")
             ),
@@ -716,20 +412,11 @@ class Config:
                 BenchmarkVerificationConfig, data.get("benchmark_verification")
             ),
             llm_judge=llm_judge,
-            embeddings=_load_dataclass_from_dict(EmbeddingConfig, data.get("embeddings")),
             evidence=_load_dataclass_from_dict(EvidenceConfig, data.get("evidence")),
             obligation=_load_dataclass_from_dict(ObligationConfig, data.get("obligation")),
             consistency=consistency,
             identifiers=_load_dataclass_from_dict(IdentifierConfig, data.get("identifiers")),
-            terminology=_load_dataclass_from_dict(TerminologyConfig, data.get("terminology")),
-            semantic_topic=_load_dataclass_from_dict(
-                SemanticTopicConfig, data.get("semantic_topic")
-            ),
-            prose_readability=_load_dataclass_from_dict(
-                ProseReadabilityConfig, data.get("prose_readability")
-            ),
             source_verification=source_verification,
-            pysim_imports=pysim_imports,
             config_dir=config_dir,
         )
 

@@ -1,6 +1,6 @@
 from spec_integrator.config import Config
 from spec_integrator.graph import DocGraphBuilder
-from spec_integrator.models import FormalModelResult, VerificationIssue, WITFileResult
+from spec_integrator.models import VerificationIssue, WITFileResult
 from spec_integrator.parser import MarkdownParser
 from spec_integrator.reporter import Reporter
 
@@ -25,14 +25,6 @@ def test_reporter(tmp_path):
             message="Test issue",
         )
     ]
-    formal_res = [
-        FormalModelResult(
-            component="tier1_core",
-            model_file="formal/m.py",
-            status="PASS",
-            details="OK",
-        )
-    ]
     wit_res = [
         WITFileResult(
             component="tier1_interface",
@@ -43,13 +35,10 @@ def test_reporter(tmp_path):
     ]
     out_md = tmp_path / "report.md"
     reporter = Reporter(cfg)
-    report_text = reporter.generate_markdown_report(
-        [doc], graph, issues, formal_res, wit_res, out_md
-    )
+    report_text = reporter.generate_markdown_report([doc], graph, issues, wit_res, out_md)
     assert out_md.exists()
     assert "Spec Verification Report" in report_text
     assert "FMT-01" in report_text
-    assert "Formal Verification Results" in report_text
     assert "WIT Interface Verification Results" in report_text
 
 
@@ -58,7 +47,7 @@ def test_report_records_the_gate_revision(tmp_path):
     from spec_integrator.graph import Graph
 
     out = tmp_path / "report.md"
-    content = Reporter(Config()).generate_markdown_report([], Graph(), [], [], [], out)
+    content = Reporter(Config()).generate_markdown_report([], Graph(), [], [], out)
     assert "**Gate runner**:" in content
     assert "spec-integrator @" in content
 
@@ -122,7 +111,7 @@ def test_reporter_renders_reason_columns_in_llm_tables(tmp_path):
     )
 
     out = tmp_path / "report_with_reasons.md"
-    content = Reporter(Config()).generate_markdown_report([], Graph(), [], [], [], out, db=db)
+    content = Reporter(Config()).generate_markdown_report([], Graph(), [], [], out, db=db)
     assert "| Keyword | File | Tier | Complexity | Risk | Summary | Reason |" in content
     assert "| Keyword | Status | Summary | Reason |" in content
     assert "| Document | Status | Summary | Reason |" in content
