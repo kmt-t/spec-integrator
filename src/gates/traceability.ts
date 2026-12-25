@@ -1,3 +1,4 @@
+import { readObligations } from "../link_obligations.ts";
 import { isKeywordDefinition, type Config } from "../config.ts";
 import type { ParsedDocument, ParsedSection, VerificationIssue } from "../models.ts";
 
@@ -10,6 +11,12 @@ export function runTraceabilityChecks(
 
   for (const doc of documents) {
     for (const section of doc.sections) {
+      for (const message of readObligations(section).errors) {
+        issues.push({
+          gate: "Traceability", severity: "ERROR", ruleCode: "TRACE-INVALID-OBLIGATION",
+          filePath: doc.filePath, line: section.lineStart, message,
+        });
+      }
       const candidates = new Set([...section.canonicalDefinitionKeywords, ...section.definitionKeywords]);
       for (const kw of candidates) {
         if (isKeywordDefinition(config, kw, doc.filePath, section.canonicalDefinitionKeywords)) {

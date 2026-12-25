@@ -61,6 +61,28 @@ $$E = E_{\text{contain}} \cup E_{\text{define}} \cup E_{\text{refer}} \cup E_{\t
 
 リンクペアレビューでは、定義の内容・配置・単一正本性と、対応する参照セクションの `traceability` リンクを評価します。各問い合わせには定義セクションと参照セクションを1つずつ含め、別の参照セクションは含めません。これにより、LLM as a Judge に与える**役割を区別したセクション単位の評価コンテキスト**を生成します。
 
+参照節では、独立した一行の HTML コメントでキーワードごとに関係を宣言できる。
+
+```markdown
+<!-- traceability: {QueueLimit} {QueueOwner} -->
+<!-- obligation: {"source":"QueueLimit","relation":"bounds","target":"push","scope":"normal"} -->
+```
+
+`source` は同じ節の参照キーワード、`relation` は下表のいずれかとする。`target`、`scope`、`property` は任意の空でない文字列、`tests` は任意の空でない試験名の配列である。同じ節とキーワードへの複数宣言、未参照の宣言、未知の型やフィールド、不正な JSON は `TRACE-INVALID-OBLIGATION` で報告する。コードブロック内の例は宣言に含めない。
+
+| 関係 | 審査で確認する内容 |
+| --- | --- |
+| `refines` | 受理する入力と許される実行履歴 |
+| `realizes` | 操作の型、所有権、成功時と失敗時の条件 |
+| `bounds` | 単位、構成、負荷、上限の比較方向 |
+| `preserves` | 途中の公開や失敗を含む不変条件 |
+| `observes` | 観測が同じでも結果が異なる履歴の有無 |
+| `assumes` | 前提の供給者、有効期間、失効 |
+| `discharges` | 証拠の対象命題、仮定、版、適用範囲 |
+
+リンクペアの本文を短縮する前に両節から宣言を除き、参照節の該当する宣言だけを `state.link_obligation` に入れる。上の例では `QueueOwner` にこのフィールドは付かない。宣言は審査対象の主張として扱い、関連する設問に限り型ごとの観点を用いる。宣言の存在から実行や証明の成立を推論しない。
+
+
 ---
 
 ## 3. 設定ファイル仕様 (`spec-integrator.yaml`)
