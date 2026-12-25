@@ -196,7 +196,7 @@ Ollama埋め込みのAPI呼び出し、バッチ、および再試行の契約�
 | **Obligation Gate** | リスク評価（`risk`）によって課された `{VERIFY_LLM}` 検証義務の履行状況検証 | 高リスクキーワードへの検証タグ欠落、または記録済み LLM 判定の FAIL。LLM 評価の未実施・未固定・陳腐化・対象漏れは警告 |
 | **Consistency Gate** | 連動修正の未伝播、シンボル値の不一致、旧値の残存検証 | 同一シンボルの不一致や禁止パターンの残存 |
 
-この表は `check-doc` の文書ゲートを示す。ソースコード検査 `check-src` の規則一覧（`complexity` を含む）は [README](../README.md) に置き、個別プロジェクトの有効範囲と設定値はルートの `spec-integrator.yaml` を正本とする。
+この表は `check-doc` の文書ゲートを示す。
 
 ---
 
@@ -364,26 +364,7 @@ Markdown ドキュメントの末尾空白除去や改行コード正規化を�
 spec-integrator format-doc [OPTIONS] [FILES...]
 ```
 
-### (4) `spec-integrator format-src` / `check-src`
-ソースコード（C++: clang-format / Python: Ruff）の自動フォーマットおよびサボり検証・単体テストを実行します。
-
-`--group` は対象の規約・検証設定を選択します。`cpp` は C++ 規約、`python` は
-一般 Python、`concepts` は仕様書に対応するコンセプト実装、`formal` は
-pyModelChecking 形式モデル、`pysim` は組み込み移植対象のシミュレータとテスト、
-`all` は全グループを対象にします。
-
-Python のサボり検証はファイルごとに `ast.parse` を一度実行し、`typing.Any`、空関数、
-および形式検証の `guards=False` 呼出しを AST ノードから判定します。AST に含まれない
-コメント中の `TODO` 等は `tokenize` のコメントトークンだけを対象にし、文字列・docstring
-の内容をソース違反として誤検出しません。C++ は Python と別の言語解析バックエンドとして
-扱い、clang の AST／コンパイラ情報を用いるバックエンドへ移行できる境界を維持します。
-
-```bash
-spec-integrator format-src --group <cpp|python|concepts|formal|pysim|all>
-spec-integrator check-src --group <cpp|python|concepts|formal|pysim|all>
-```
-
-### (5) `spec-integrator risk`
+### (4) `spec-integrator risk`
 各要求／設計キーワードの複雑度・設計リスクを LLM でスコアリングし、検証義務台帳をキャッシュ DB に記録します。
 
 ```bash
@@ -395,7 +376,7 @@ spec-integrator risk [OPTIONS]
   - `--model TEXT`: モデル名の明示的オーバーライド
   - `-r, --report PATH`: リスクレポート出力先
 
-### (6) `spec-integrator llm-word`
+### (5) `spec-integrator llm-word`
 TF-IDF 抽出キーワードのエンベディング類似度および LLM による文脈判定で、用語表記揺れ・タイポを検出します。
 
 ```bash
@@ -408,7 +389,7 @@ spec-integrator llm-word [OPTIONS]
   - `--model TEXT`: 用語判定モデルの上書き
   - `--embedding-model TEXT`: 埋め込みモデルの上書き
 
-### (7) `spec-integrator llm-single-review`
+### (6) `spec-integrator llm-single-review`
 単一ドキュメント内の全セクションまたは指定ファイルの内部一貫性・未裏付け主張を LLM でセマンティック監査します。
 
 ```bash
@@ -420,7 +401,7 @@ spec-integrator llm-single-review [OPTIONS]
   - `--list-checks`: 有効な監査チェック一覧を表示
   - `--dry-run`: LLM を呼び出さずにプロンプトを標準出力
 
-### (8) `spec-integrator llm-keyword-review`
+### (7) `spec-integrator llm-keyword-review`
 高リスクキーワードごとに、定義セクションと参照セクションのペアを LLM で監査します。複数の参照がある場合は、定義セクションを各参照と組み合わせて個別に評価します。
 
 ```bash
@@ -431,7 +412,7 @@ spec-integrator llm-keyword-review [OPTIONS]
   - `--min-risk INT`: 監査対象とする最小リスクスコア閾値
   - `--check CHECK_ID`: 実行する監査チェック ID を限定
 
-### (9) `spec-integrator llm-findings`
+### (8) `spec-integrator llm-findings`
 DBに保存されたLLM判定をバックエンド固有スコアと分類で検索します。LLM APIは呼び出しません。
 
 ```bash
@@ -448,7 +429,7 @@ spec-integrator llm-findings --backend local --min-confidence 0.70
   - `--run-type TYPE`: 監査コマンド／モードを限定
   - `--limit INT`: 最大表示件数。0は全件
 
-### (10) `spec-integrator graph`
+### (9) `spec-integrator graph`
 DocGraph の抽出・可視化を行います。
 
 ```bash
@@ -459,7 +440,7 @@ spec-integrator graph [OPTIONS]
   - `-f, --format [mermaid|json]`: 出力フォーマット（デフォルト: `mermaid`）
   - `-o, --out PATH`: 出力先ファイルパス（未指定時は標準出力）
 
-### (11) `spec-integrator init`
+### (10) `spec-integrator init`
 カレントディレクトリに `spec-integrator.yaml` の雛形を生成します。
 
 ```bash
