@@ -1,3 +1,4 @@
+import { parseEvidence } from "./evidence_paths.ts";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -10,7 +11,6 @@ const KEYWORD_RE = /\{([A-Za-z0-9_-]+)\}/g;
 const HTML_COMMENT_RE = /<!--[\s\S]*?-->/g;
 const DEFINITION_COMMENT_RE = /<!--\s*definition:\s*([\s\S]*?)\s*-->/gi;
 const TRACEABILITY_COMMENT_RE = /<!--\s*traceability:\s*([\s\S]*?)\s*-->/gi;
-const EVIDENCE_BLOCK_RE = /<!--\s*evidence:\s*([\s\S]*?)\s*-->/gi;
 
 const TEMPLATE_PREFIXES = [
   "Decision_",
@@ -27,32 +27,6 @@ export function sha256(text: string): string {
 
 function isTemplateKeyword(kw: string): boolean {
   return kw === "concept" || TEMPLATE_PREFIXES.some((prefix) => kw.startsWith(prefix));
-}
-
-function parseEvidence(content: string): Record<string, string> {
-  const evidence: Record<string, string> = {};
-  for (const m of content.matchAll(EVIDENCE_BLOCK_RE)) {
-    const block = m[1] ?? "";
-    for (const rawLine of block.split(/\r?\n/)) {
-      const line = rawLine.trim();
-      if (!line || line.startsWith("#")) continue;
-      const colonIdx = line.indexOf(":");
-      if (colonIdx >= 0) {
-        const key = line.slice(0, colonIdx).trim().toLowerCase();
-        const val = line.slice(colonIdx + 1).trim().replace(/^["']+|["']+$/g, "");
-        if (key && val) {
-          evidence[key] = val;
-        }
-      } else {
-        for (const km of line.matchAll(/([a-zA-Z0-9_-]+)=["']?([^"'\s]+)["']?/g)) {
-          if (km[1] && km[2]) {
-            evidence[km[1].toLowerCase()] = km[2];
-          }
-        }
-      }
-    }
-  }
-  return evidence;
 }
 
 function extractComponent(relPath: string): string {

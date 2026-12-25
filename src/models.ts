@@ -56,7 +56,7 @@ export interface ParsedDocument {
   readonly allKeywords: readonly string[];
   readonly allTags: readonly string[];
   readonly allLinks: readonly ParsedLink[];
-  readonly evidence: Readonly<Record<string, string>>;
+  readonly evidence: Readonly<Record<string, readonly string[]>>;
 }
 
 export interface IdentifierDefinition {

@@ -1,3 +1,4 @@
+import { resolveEvidence } from "../evidence_paths.ts";
 import fs from "node:fs";
 import path from "node:path";
 import type { Config } from "../config.ts";
@@ -71,37 +72,34 @@ export function runEvidenceChecks(
   for (const doc of documents) {
     const docDir = path.join(docsRoot, path.posix.dirname(doc.filePath));
 
-    for (const [evType, evPath] of Object.entries(doc.evidence)) {
+    for (const [evType, paths] of Object.entries(doc.evidence)) {
       if (NON_FILE_EVIDENCE_KEYS.has(evType)) continue;
-      const candidates = [
-        path.join(docDir, evPath),
-        path.join(docsRoot, evPath),
-        path.join(repoRoot, evPath),
-      ];
-      const matched = candidates.find((c) => fs.existsSync(c));
-      if (!matched) {
-        issues.push({
-          gate: "Evidence",
-          severity: "ERROR",
-          filePath: doc.filePath,
-          line: 1,
-          ruleCode: "EVID-DECLARED-FILE-MISSING",
-          message: `Declared evidence '${evType}: ${evPath}' does not exist on disk. Check the relative path from the document.`,
-        });
-      } else if (evType === "formal" && matched.endsWith(".lean")) {
-        const leanSrc = fs
-          .readFileSync(matched, "utf8")
-          .replace(/\/-[\s\S]*?-\//g, "")
-          .replace(/--[^\n]*/g, "");
-        if (/\b(?:sorry|admit|axiom)\b/.test(leanSrc)) {
+      for (const evPath of paths) {
+        const matched = resolveEvidence(evPath, docDir, docsRoot, repoRoot);
+        if (!matched) {
           issues.push({
             gate: "Evidence",
             severity: "ERROR",
             filePath: doc.filePath,
             line: 1,
-            ruleCode: "EVID-LEAN-FORBIDDEN-AXIOM",
-            message: `Declared Lean 4 evidence '${evPath}' contains forbidden 'sorry', 'admit', or custom 'axiom'.`,
+            ruleCode: "EVID-DECLARED-FILE-MISSING",
+            message: `Declared evidence '${evType}: ${evPath}' does not exist on disk. Check the relative path from the document.`,
           });
+        } else if (evType === "formal" && matched.endsWith(".lean")) {
+          const leanSrc = fs
+            .readFileSync(matched, "utf8")
+            .replace(/\/-[\s\S]*?-\//g, "")
+            .replace(/--[^\n]*/g, "");
+          if (/\b(?:sorry|admit|axiom)\b/.test(leanSrc)) {
+            issues.push({
+              gate: "Evidence",
+              severity: "ERROR",
+              filePath: doc.filePath,
+              line: 1,
+              ruleCode: "EVID-LEAN-FORBIDDEN-AXIOM",
+              message: `Declared Lean 4 evidence '${evPath}' contains forbidden 'sorry', 'admit', or custom 'axiom'.`,
+            });
+          }
         }
       }
     }
@@ -138,20 +136,8 @@ export function runEvidenceChecks(
     }
 
     if (doc.allTags.includes(benchCfg.tag)) {
-      const benchRef = doc.evidence.benchmark;
-      let ok = false;
-      if (benchRef) {
-        ok = [
-          path.join(docDir, benchRef),
-          path.join(docsRoot, benchRef),
-          path.join(repoRoot, benchRef),
-        ].some(
-          (c) =>
-            (c.endsWith(".py") || c.endsWith(".ts")) &&
-            fs.existsSync(c) &&
-            fs.statSync(c).isFile(),
-        );
-      }
+      let ok = (doc.evidence.benchmark ?? []).some(ref =>
+        /\.(py|ts)$/.test(ref) && !!resolveEvidence(ref, docDir, docsRoot, repoRoot));
       if (!ok) {
         const benchDir = path.join(docDir, benchCfg.benchmarkDirName);
         if (fs.existsSync(benchDir) && fs.statSync(benchDir).isDirectory()) {

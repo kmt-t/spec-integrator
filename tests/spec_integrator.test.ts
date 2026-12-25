@@ -346,3 +346,28 @@ test("cli init and check-doc work on a minimal project", async () => {
     }
   });
 });
+
+test("repeated evidence is checked in full across blocks and path bases", async () => {
+  await withTempDir(async dir => {
+    const { runEvidenceChecks } = await import("../src/gates/evidence.ts");
+    const config = defaultConfig(dir);
+    const root = path.join(dir, "docs");
+    const folder = path.join(root, "components");
+    fs.mkdirSync(folder, { recursive: true });
+    const file = path.join(folder, "sample.md");
+    fs.writeFileSync(file, [
+      "# Sample", "<!-- evidence:", "concept: missing.py", "concept: local.py",
+      "formal: bad.lean", "formal: good.lean", "-->",
+      "<!-- evidence: concept: docs/components/local.py -->",
+    ].join("\n"));
+    fs.writeFileSync(path.join(folder, "local.py"), "");
+    fs.writeFileSync(path.join(root, "bad.lean"), "axiom invalid : False");
+    fs.writeFileSync(path.join(dir, "good.lean"), "theorem good : True := True.intro");
+    const doc = parseDocumentFile(config, file, root);
+    assert.deepEqual(doc.evidence.concept, ["missing.py", "local.py", "docs/components/local.py"]);
+    const issues = runEvidenceChecks(config, [doc], root);
+    assert.deepEqual(issues.filter(i => i.ruleCode === "EVID-DECLARED-FILE-MISSING")
+      .map(i => i.message.includes("missing.py")), [true]);
+    assert.ok(issues.some(i => i.ruleCode === "EVID-LEAN-FORBIDDEN-AXIOM"));
+  });
+});

@@ -53,6 +53,7 @@ Run directly via `node src/cli.ts <command> ...` (or via a repository's shell wr
 
 ```bash
 node src/cli.ts init
+# --clean deletes all rows in the selected database, including saved audit records.
 node src/cli.ts build --config spec-integrator.yaml [--clean]
 node src/cli.ts format-doc --config spec-integrator.yaml [files...]
 node src/cli.ts next-id <prefix> --config spec-integrator.yaml
