@@ -74,7 +74,7 @@ llm_judge:
   tag: "{VERIFY_LLM}"
   default_backend: "local"
   backends:
-    cloud:
+    cloud_decision:
       api_key_env: "OPENROUTER_API_KEY"
       endpoint: "https://openrouter.ai/api/alpha/decisions"
       model: "perplexity/pplx-decider-v1.3:free"

@@ -41,7 +41,7 @@ npm --prefix tools/spec-integrator test
   8. **Identifier:** Rebuilds definitions and references from configured source globs and checks syntax, ranges, duplicates, unresolved references, unreferenced definitions (warning), and serial gaps (info).
 - **SQLite audit cache (`DocAuditDB`):** Uses `node:sqlite` (`DatabaseSync` with `PRAGMA foreign_keys = OFF;`) to stay schema-compatible with `.spec-integrator/doc_cache.db`.
 - **LLM HTTP reviews (`risk`, `llm-single-review`, `llm-keyword-review`, `llm-judge`, `llm-findings`):**
-  - Supports `system_one` (`cloud`, `local`) and `openai_chat` (e.g., `strata`) over native `fetch`.
+  - Supports `system_one` (`cloud_decision`, `local`) and `openai_chat` (e.g., `cloud_chat`, `strata`) over native `fetch`.
   - `system_one` backends store an empty `reason` (`""`); `openai_chat` backends validate and persist a required `reason` per decision.
   - Set `SPEC_INTEGRATOR_DB_PATH` to override the SQLite cache path.
 

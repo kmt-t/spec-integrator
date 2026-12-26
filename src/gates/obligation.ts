@@ -181,7 +181,7 @@ export function runObligationChecks(
         filePath: dbPath,
         line: 1,
         ruleCode: "OBLIG-ASSESSMENT-NOT-INDEPENDENT",
-        message: `The risk assessment was produced by the '${backend}' backend, which derives each obligation from the tags the document already carries. Re-run 'spec-integrator risk --backend cloud --exhaustive'.`,
+        message: `The risk assessment was produced by the '${backend}' backend, which derives each obligation from the tags the document already carries. Re-run 'spec-integrator risk --backend cloud_decision --exhaustive'.`,
       });
     }
 

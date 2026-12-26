@@ -53,7 +53,7 @@ test("pair metadata is selected before truncation, without cross-talk on plain l
     source: relation.toUpperCase(), relation, scope: "scope-" + relation, target: "operation",
   }));
   const doc = fixture(declarations.map(link => comment(JSON.stringify(link))).join("\n"));
-  for (const backend of ["local", "cloud"]) {
+  for (const backend of ["local", "cloud_decision"]) {
     for (const keyword of names) {
       log.mock.resetCalls();
       const result = await review(doc, keyword, backend);

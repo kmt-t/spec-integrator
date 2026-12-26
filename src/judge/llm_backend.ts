@@ -2,13 +2,13 @@ import type { Config, LlmBackendConfig, LlmProtocol } from "../config.ts";
 
 const RETRIES = 3;
 const RETRY_SLEEP_MS = 2000;
-const SYSTEM_ONE_BACKENDS = new Set(["cloud", "local"]);
+const SYSTEM_ONE_BACKENDS = new Set(["cloud_decision", "local"]);
 const BACKEND_LABELS: Readonly<Record<string, string>> = {
-  cloud: "Cloud",
+  cloud_decision: "Cloud Decision",
   local: "Local",
 };
 const BACKEND_DEFAULT_MODELS: Readonly<Record<string, string>> = {
-  cloud: "perplexity/pplx-decider-v1.3:free",
+  cloud_decision: "perplexity/pplx-decider-v1.3:free",
   local: "nimble-v3:9b-q4_K_M",
 };
 
@@ -65,11 +65,11 @@ function sleep(ms: number): Promise<void> {
 export function resolveBackendConfig(config: Config, backend: string): LlmBackendConfig {
   const configured = config.llmJudge.backends[backend];
   if (configured) return configured;
-  if (backend === "cloud") {
+  if (backend === "cloud_decision") {
     return {
       apiKeyEnv: "OPENROUTER_API_KEY",
       endpoint: "https://openrouter.ai/api/alpha/decisions",
-      model: BACKEND_DEFAULT_MODELS.cloud!,
+      model: BACKEND_DEFAULT_MODELS.cloud_decision!,
       requiresApiKey: true,
       contextWindowTokens: null,
       protocol: "system_one",
@@ -245,7 +245,7 @@ export async function submitChecksheet(
     }
     const selectedModel = model ?? (bConfig.model || BACKEND_DEFAULT_MODELS[backend] || "");
     const endpoint =
-      bConfig.endpoint || (backend === "cloud" ? "https://openrouter.ai/api/alpha/decisions" : "");
+      bConfig.endpoint || (backend === "cloud_decision" ? "https://openrouter.ai/api/alpha/decisions" : "");
     if (!endpoint) {
       throw new Error(`System One endpoint is not configured for '${backend}'.`);
     }

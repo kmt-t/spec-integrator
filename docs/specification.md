@@ -137,7 +137,7 @@ llm_judge:
   tag: "{VERIFY_LLM}"
   default_backend: "local"            # ローカル Ollama の型付き判定モデル
   backends:
-    cloud:
+    cloud_decision:
       api_key_env: "OPENROUTER_API_KEY"
       endpoint: "https://openrouter.ai/api/alpha/decisions"
       model: "perplexity/pplx-decider-v1.3:free"
@@ -165,7 +165,7 @@ terminology:
   embedding_model: "qwen3-embedding"
 ```
 
-バックエンドのプロトコルは `protocol`（`"system_one"` または `"openai_chat"`、既定値 `"system_one"`）で選択する。Cloud と Local は System One 形式のチェックシートを処理し、説明文や引用箇所を生成しないため結果の `reason` は空文字 `""` となる。一方、`strata` のような `openai_chat`（OpenAI 互換 Chat Completions API）バックエンドは JSON 応答内の `reason` を検証して保存する。既定のバックエンドは `local` であり、`--backend cloud` や `--backend strata` で切り替えられる。Nimble（`local`）の結果はバックエンド固有のスコアとして扱い、正答確率とはみなさない。LLM監査の実行はバックエンドに関係なく、ユーザーから明示的な指示があった場合に限る。
+バックエンドのプロトコルは `protocol`（`"system_one"` または `"openai_chat"`、既定値 `"system_one"`）で選択する。`cloud_decision` と `local` は System One 形式のチェックシートを処理し、説明文や引用箇所を生成しないため結果の `reason` は空文字 `""` となる。一方、`cloud_chat` や `strata` のような `openai_chat`（OpenAI 互換 Chat Completions API）バックエンドは JSON 応答内の `reason` を検証して保存する。既定のバックエンドは `local` であり、`--backend cloud_decision` や `--backend cloud_chat`、`--backend strata` で切り替えられる。Nimble（`local`）の結果はバックエンド固有のスコアとして扱い、正答確率とはみなさない。LLM監査の実行はバックエンドに関係なく、ユーザーから明示的な指示があった場合に限る。
 
 System Oneのリクエスト本文は64 KiBまでである。`llm_judge.section_char_budget` は各セクションの文字数を制限し、コンテキスト長は変更しない。
 
@@ -354,7 +354,7 @@ CREATE INDEX idx_judge_evaluations_confidence
     ON judge_evaluations (confidence DESC);
 ```
 
-型付き判定バックエンドやチャットバックエンドの結果をチェック単位で記録する。`system_one` バックエンド（`cloud` / `local`）では `reason` は空文字 `""` となり、`openai_chat` バックエンド（`strata` 等）では判定理由が保存される。バックエンド固有のスコアは0.0〜1.0の実数で保存する。`llm-findings --min-confidence 0.70` は既定バックエンドだけを検索する。`--backend local` や `--backend strata` で対象バックエンドを切り替えられる。
+型付き判定バックエンドやチャットバックエンドの結果をチェック単位で記録する。`system_one` バックエンド（`cloud_decision` / `local`）では `reason` は空文字 `""` となり、`openai_chat` バックエンド（`cloud_chat` / `strata` 等）では判定理由が保存される。バックエンド固有のスコアは0.0〜1.0の実数で保存する。`llm-findings --min-confidence 0.70` は既定バックエンドだけを検索する。`--backend local` や `--backend strata` で対象バックエンドを切り替えられる。
 
 ---
 
@@ -396,7 +396,7 @@ spec-integrator risk [OPTIONS]
 ```
 - **オプション**:
   - `-c, --config PATH`: 設定ファイルパス
-  - `--backend NAME`: チェックシートの判定バックエンド（`spec-integrator.yaml` に定義したバックエンド名または `mock`）。`system_one`（`cloud` / `local`）では `reason` が空文字 `""`、`openai_chat`（`strata` 等）では根拠説明が保存される
+  - `--backend NAME`: チェックシートの判定バックエンド（`spec-integrator.yaml` に定義したバックエンド名または `mock`）。`system_one`（`cloud_decision` / `local`）では `reason` が空文字 `""`、`openai_chat`（`cloud_chat` / `strata` 等）では根拠説明が保存される
   - `--model TEXT`: モデル名の明示的オーバーライド
   - `-r, --report PATH`: リスクレポート出力先
 
