@@ -371,3 +371,29 @@ test("repeated evidence is checked in full across blocks and path bases", async 
     assert.ok(issues.some(i => i.ruleCode === "EVID-LEAN-FORBIDDEN-AXIOM"));
   });
 });
+
+test("placeholder Keyword tokens are ignored without hiding undefined real keywords", async () => {
+  await withTempDir(async dir => {
+    const { runTraceabilityChecks } = await import("../src/gates/traceability.ts");
+    const config = defaultConfig(dir);
+    const docsRoot = path.join(dir, "docs");
+    fs.mkdirSync(path.join(docsRoot, "architecture"), { recursive: true });
+    const file = path.join(docsRoot, "architecture/guide.md");
+    fs.writeFileSync(
+      file,
+      [
+        "# Guide",
+        "Use `{Keyword}` with `<!-- definition: {Keyword} -->`.",
+        "Reference with `<!-- traceability: {Keyword1} {Keyword2} -->`.",
+        "Real undefined: `{KeywordMissing}`.",
+      ].join("\n"),
+      "utf8",
+    );
+    const doc = parseDocumentFile(config, file, docsRoot);
+    assert.deepEqual(doc.allKeywords, ["KeywordMissing"]);
+    const issues = runTraceabilityChecks(config, [doc]);
+    assert.equal(issues.length, 1);
+    assert.equal(issues[0]!.ruleCode, "TRACE-UNDEFINED-KEYWORD");
+    assert.ok(issues[0]!.message.includes("{KeywordMissing}"));
+  });
+});

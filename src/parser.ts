@@ -25,8 +25,14 @@ export function sha256(text: string): string {
   return crypto.createHash("sha256").update(text, "utf8").digest("hex");
 }
 
+const TEMPLATE_PLACEHOLDER_RE = /^Keyword\d*$/;
+
 function isTemplateKeyword(kw: string): boolean {
-  return kw === "concept" || TEMPLATE_PREFIXES.some((prefix) => kw.startsWith(prefix));
+  return (
+    kw === "concept" ||
+    TEMPLATE_PLACEHOLDER_RE.test(kw) ||
+    TEMPLATE_PREFIXES.some((prefix) => kw.startsWith(prefix))
+  );
 }
 
 function extractComponent(relPath: string): string {
